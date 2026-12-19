@@ -146,6 +146,9 @@ class Cohort:
                 count["undetermined"] += dest["attrs"][k] == "ND"
                 count["doubt"] += dest["state"].get(k) == "doubt"
         for e in logs:
+            if e["kind"] == "comment":
+                self.actions["comment"] += 1
+                continue
             self.decisions += 1
             self.keys += e["source"] == "keyboard"
             self.actions[e["kind"]] += 1

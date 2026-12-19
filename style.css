@@ -856,3 +856,41 @@ progress::-webkit-progress-value {
   font-size: 14px;
   margin: 6px 0;
 }
+.language {
+  background: #173f56;
+  color: white;
+  border: 1px solid #6b8698;
+  font-size: 14px;
+  padding: 7px;
+}
+.comment {
+  margin: 5px 0 0;
+  padding: 4px 0 0;
+}
+.comment summary {
+  font-size: 13px;
+  font-weight: 600;
+}
+.comment textarea {
+  display: block;
+  width: 100%;
+  margin: 7px 0;
+  padding: 7px;
+  border-radius: 6px;
+  border: 1px solid #7794a3;
+  resize: vertical;
+  font: inherit;
+  color: inherit;
+}
+.commentText,
+.reviewField {
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.commentText {
+  border-left: 3px solid #279680;
+  padding: 6px 10px;
+  margin: 6px;
+  background: #edf8f7;
+}

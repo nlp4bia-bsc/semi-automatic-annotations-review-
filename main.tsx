@@ -1,4 +1,15 @@
 /// <reference types="vite/client" />
+import {
+  tr,
+  language,
+  setLanguage,
+  message,
+  displayBand,
+  displayGroup,
+} from "./locale";
+import englishNote from "./fixtures/note.txt?raw";
+import englishEmpty from "./fixtures/empty.txt?raw";
+import englishModel from "./fixtures/predictions.tsv?raw";
 import nota from "./fixtures/nota.txt?raw";
 import vacia from "./fixtures/vacia.txt?raw";
 import modelo from "./fixtures/modelo.tsv?raw";
@@ -33,6 +44,7 @@ type Item = {
   label: string;
   attrs: Record<string, string>;
   state: Record<string, string>;
+  comments?: Record<string, string>;
   scores: Record<string, unknown>;
   cues: Record<string, string>;
 };
@@ -50,7 +62,14 @@ async function api(op: string, x: any = {}) {
   });
   if (["corpus", "brat", "final"].includes(op) && r.ok) return r.blob();
   const o = await r.json().catch(() => ({}));
-  if (!r.ok) throw Error(o.error || "Acceso denegado o sesión caducada");
+  if (!r.ok)
+    throw Error(
+      message(o.error) ||
+        tr(
+          "Access denied or session expired",
+          "Acceso denegado o sesión caducada",
+        ),
+    );
   return o;
 }
 window.addEventListener("unhandledrejection", (e) => {
@@ -74,29 +93,36 @@ function download(data, name) {
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
-const title = {
-  mention: "Mención",
-  negation: "Negación",
-  uncertainty: "Incertidumbre",
-  confirmed: "✓ Confirmado",
-  corrected: "✎ Corregido",
-  doubt: "? Adjudicar",
-  pending: "○ Pendiente",
-  yes: "Sí",
-  no: "No",
-  ND: "No determinable",
+const label = (k: string) => {
+  const title = {
+    mention: tr("Mention", "Mención"),
+    negation: tr("Negation", "Negación"),
+    uncertainty: tr("Uncertainty", "Incertidumbre"),
+    confirmed: tr("✓ Confirmed", "✓ Confirmado"),
+    corrected: tr("✎ Corrected", "✎ Corregido"),
+    doubt: tr("? Needs adjudication", "? Adjudicar"),
+    pending: tr("○ Pending", "○ Pendiente"),
+    yes: tr("Yes", "Sí"),
+    no: "No",
+    ND: tr("Undetermined", "No determinable"),
+  };
+  return Object.hasOwn(title, k) ? title[k] : k;
 };
-const label = (k) => title[k] || k;
 function Wizard({ reload }) {
   const [preview, set] = state<any>();
   const [example, demo] = state(false);
   const [saving, busy] = state(false);
   const files = useRef<HTMLInputElement>();
+  const defaultName = tr("Synthetic project", "Proyecto sintético");
+  const defaultLabels = tr(
+    "Diagnosis, Symptom, Procedure, Medication",
+    "Diagnóstico, Síntoma, Procedimiento, Medicamento",
+  );
   const [config, update] = state({
-    name: "Proyecto sintético",
+    name: defaultName,
     role: "prediction",
     mode: "assisted",
-    labels: "Diagnóstico, Síntoma, Procedimiento, Medicamento",
+    labels: defaultLabels,
     attrs: "{}",
     map: "{}",
     columns: "[]",
@@ -107,6 +133,17 @@ function Wizard({ reload }) {
     idle: "60",
     applies: "{}",
   });
+  const previous = useRef({ name: defaultName, labels: defaultLabels });
+  useEffect(() => {
+    const old = previous.current;
+    previous.current = { name: defaultName, labels: defaultLabels };
+    update((x) => ({
+      ...x,
+      name: x.name === old.name ? defaultName : x.name,
+      labels: x.labels === old.labels ? defaultLabels : x.labels,
+    }));
+    set(null);
+  }, [defaultName, defaultLabels]);
   const field = (k, t, options = null) => (
     <label>
       {t}
@@ -140,11 +177,17 @@ function Wizard({ reload }) {
         const f = new FormData(form);
         if (example) {
           f.delete("files");
-          for (const [name, body] of [
-            ["nota.txt", nota],
-            ["vacia.txt", vacia],
-            ["modelo.tsv", modelo],
-          ])
+          for (const [name, body] of language() === "en"
+            ? [
+                ["note.txt", englishNote],
+                ["empty.txt", englishEmpty],
+                ["predictions.tsv", englishModel],
+              ]
+            : [
+                ["nota.txt", nota],
+                ["vacia.txt", vacia],
+                ["modelo.tsv", modelo],
+              ])
             f.append("files", new File([body], name));
         }
         busy(true);
@@ -185,41 +228,85 @@ function Wizard({ reload }) {
         }
       }}
     >
-      <div className="eyebrow">Administración</div>
-      <h2>Nuevo proyecto</h2>
-      {field("name", "Nombre")}
-      {field("role", "Flujo y origen", {
-        prediction: "Revisar anotaciones importadas · predicción",
-        draft: "Revisar anotaciones importadas · borrador",
-        reference: "Revisar anotaciones importadas · referencia importada",
-        scratch: "Anotar desde cero",
+      <div className="eyebrow">{tr("Administration", "Administración")}</div>
+      <h2>{tr("New project", "Nuevo proyecto")}</h2>
+      {field("name", tr("Name", "Nombre"))}
+      {field("role", tr("Workflow and source", "Flujo y origen"), {
+        prediction: tr(
+          "Review imported annotations · predictions",
+          "Revisar anotaciones importadas · predicción",
+        ),
+        draft: tr(
+          "Review imported annotations · draft",
+          "Revisar anotaciones importadas · borrador",
+        ),
+        reference: tr(
+          "Review imported annotations · imported reference",
+          "Revisar anotaciones importadas · referencia importada",
+        ),
+        scratch: tr("Annotate from scratch", "Anotar desde cero"),
       })}
-      {field("mode", "Modalidad", {
-        assisted: "Asistida",
-        blind: "Ciega · dos revisores",
+      {field("mode", tr("Mode", "Modalidad"), {
+        assisted: tr("Assisted", "Asistida"),
+        blind: tr("Blind · two reviewers", "Ciega · dos revisores"),
       })}
-      {field("labels", "Etiquetas separadas por coma")}
+      {field(
+        "labels",
+        tr("Comma-separated labels", "Etiquetas separadas por coma"),
+      )}
       <details>
-        <summary>Esquema, atributos y asociaciones</summary>
+        <summary>
+          {tr(
+            "Schema, attributes and file matching",
+            "Esquema, atributos y asociaciones",
+          )}
+        </summary>
         {field(
           "attrs",
-          'Además de negación e incertidumbre · {"curso":["agudo","crónico"]}',
+          tr(
+            'Additional attributes · {"course":["acute","chronic"]}',
+            'Además de negación e incertidumbre · {"curso":["agudo","crónico"]}',
+          ),
         )}
-        {field("map", 'Campos originales · {"estado":"curso"}')}
-        {field("columns", 'Parquet sin entidades · ["id","nota"]')}
-        {field("links", 'CDM y TXT · {"a.json:1":"a.txt"}')}
-        {field("model", "Versión del modelo")}
-        {field("schema", "Versión de esquema")}
-        {field("cuts", "Cortes de confianza")}
+        {field(
+          "map",
+          tr(
+            'Original fields · {"status":"course"}',
+            'Campos originales · {"estado":"curso"}',
+          ),
+        )}
+        {field(
+          "columns",
+          tr(
+            'Parquet without entities · ["id","note"]',
+            'Parquet sin entidades · ["id","nota"]',
+          ),
+        )}
+        {field(
+          "links",
+          tr(
+            'CDM and TXT · {"a.json:1":"a.txt"}',
+            'CDM y TXT · {"a.json:1":"a.txt"}',
+          ),
+        )}
+        {field("model", tr("Model version", "Versión del modelo"))}
+        {field("schema", tr("Schema version", "Versión de esquema"))}
+        {field("cuts", tr("Confidence thresholds", "Cortes de confianza"))}
         {field(
           "applies",
-          'Aplicar solo a ciertas etiquetas · {"curso":["Diagnóstico"]}',
+          tr(
+            'Limit to selected labels · {"course":["Diagnosis"]}',
+            'Aplicar solo a ciertas etiquetas · {"curso":["Diagnóstico"]}',
+          ),
         )}
-        {field("idle", "Pausa tras segundos")}
+        {field("idle", tr("Pause after seconds", "Pausa tras segundos"))}
       </details>
       <div className="upload">
         <label>
-          Lote sintético · TXT, TSV, JSON o Parquet
+          {tr(
+            "Synthetic batch · TXT, TSV, JSON or Parquet",
+            "Lote sintético · TXT, TSV, JSON o Parquet",
+          )}
           <input
             ref={files}
             required={!example}
@@ -238,51 +325,62 @@ function Wizard({ reload }) {
             set(null);
           }}
         >
-          {example ? "✓ Ejemplo seleccionado" : "Usar ejemplo"}
+          {example
+            ? tr("✓ Example selected", "✓ Ejemplo seleccionado")
+            : tr("Use example", "Usar ejemplo")}
         </button>{" "}
-        <small>2 notas · 3 menciones</small>
+        <small>{tr("2 notes · 3 mentions", "2 notas · 3 menciones")}</small>
       </div>
       {preview && (
         <section>
           <b>{preview.formats.join(" + ")}</b>
           <p>
-            {preview.documents} documentos · {preview.valid} válidas ·{" "}
-            {preview.empty} sin anotaciones
+            {preview.documents} {tr("documents ·", "documentos ·")}{" "}
+            {preview.valid} {tr("valid annotations ·", "válidas ·")}{" "}
+            {preview.empty} {tr("without annotations", "sin anotaciones")}
           </p>
           {preview.warnings.map((x) => (
-            <p key={x}>Aviso · {x}</p>
+            <p key={x}>
+              {tr("Warning ·", "Aviso ·")} {message(x)}
+            </p>
           ))}
           {preview.errors.map((x) => (
-            <p key={x}>Error · {x}</p>
+            <p key={x}>Error · {message(x)}</p>
           ))}
         </section>
       )}
       <button className="primary" disabled={saving || !!preview?.errors.length}>
         {saving
-          ? "Procesando…"
+          ? tr("Processing…", "Procesando…")
           : preview
-            ? "Confirmar importación"
-            : "Vista previa"}
+            ? tr("Confirm import", "Confirmar importación")
+            : tr("Preview", "Vista previa")}
       </button>
     </form>
   );
 }
 function Scores({ s }) {
-  if (!s) return <p>Sin comparación disponible</p>;
+  if (!s)
+    return <p>{tr("No comparison available", "Sin comparación disponible")}</p>;
   return (
     <>
       <div className="table">
         <table>
           <thead>
             <tr>
-              {"Medida P R F1 TP FP FN Soporte".split(" ").map((x) => (
-                <th key={x}>{x}</th>
-              ))}
+              {tr(
+                "Measure P R F1 TP FP FN Support",
+                "Medida P R F1 TP FP FN Soporte",
+              )
+                .split(" ")
+                .map((x) => (
+                  <th key={x}>{x}</th>
+                ))}
             </tr>
           </thead>
           <tbody>
             {Object.entries({
-              "Global strict": s.strict,
+              [tr("Overall strict", "Global strict")]: s.strict,
               ...s.labels,
               ...s.attributes,
             }).map(([k, v]: [string, any]) => (
@@ -291,7 +389,9 @@ function Scores({ s }) {
                 {["precision", "recall", "f1", "tp", "fp", "fn", "support"].map(
                   (a) => (
                     <td key={a}>
-                      {a === "support" && !v[a] ? "Sin soporte" : v[a]}
+                      {a === "support" && !v[a]
+                        ? tr("No support", "Sin soporte")
+                        : v[a]}
                     </td>
                   ),
                 )}
@@ -301,12 +401,20 @@ function Scores({ s }) {
         </table>
       </div>
       <details>
-        <summary>Cobertura, abstenciones y exclusiones</summary>
+        <summary>
+          {tr(
+            "Coverage, abstentions and exclusions",
+            "Cobertura, abstenciones y exclusiones",
+          )}
+        </summary>
         <pre>{JSON.stringify(s.attributes, null, 2)}</pre>
       </details>
       <details>
         <summary>
-          Diagnóstico · exact, partial, ent_type, caracteres y errores
+          {tr(
+            "Diagnostics · exact, partial, ent_type, characters and errors",
+            "Diagnóstico · exact, partial, ent_type, caracteres y errores",
+          )}
         </summary>
         <pre>{JSON.stringify(s.diagnostics, null, 2)}</pre>
       </details>
@@ -316,7 +424,9 @@ function Scores({ s }) {
 const num = (n: any) =>
   n == null
     ? "—"
-    : Number(n).toLocaleString("es-ES", { maximumFractionDigits: 3 });
+    : Number(n).toLocaleString(tr("en-US", "es-ES"), {
+        maximumFractionDigits: 3,
+      });
 const pct = (v: any) => (v == null ? "—" : num(v * 100) + " %");
 function StudyPanel({ study, agreement }) {
   const [group, choose] = state("submitted");
@@ -336,47 +446,77 @@ function StudyPanel({ study, agreement }) {
     ...attrs,
   ];
   const names = [
-    "Iniciales",
-    "Finales",
-    "Modificadas",
-    "Sin cambio",
-    "Altas",
-    "Retiradas",
-    "Tipo",
-    "Límites",
-    "Δ campos",
+    tr("Initial", "Iniciales"),
+    tr("Final", "Finales"),
+    tr("Modified", "Modificadas"),
+    tr("Unchanged", "Sin cambio"),
+    tr("Added", "Altas"),
+    tr("Removed", "Retiradas"),
+    tr("Type", "Tipo"),
+    tr("Boundaries", "Límites"),
+    tr("Δ fields", "Δ campos"),
     ...attrs.map(label),
   ];
   const ci = (v, f = num) =>
-    v ? " (IC 95 % " + f(v.low) + " – " + f(v.high) + ")" : "";
+    v
+      ? " " +
+        tr("(95% CI", "(IC 95 %") +
+        " " +
+        f(v.low) +
+        " – " +
+        f(v.high) +
+        ")"
+      : "";
   return (
     <section className="study">
-      <h2>Esfuerzo de anotación</h2>
+      <h2>{tr("Annotation effort", "Esfuerzo de anotación")}</h2>
       <label>
-        Conjunto de análisis
+        {tr("Analysis group", "Conjunto de análisis")}
         <select value={group} onChange={(e) => choose(e.target.value)}>
-          <option value="submitted">Revisiones enviadas</option>
-          <option value="draft">Borradores</option>
-          <option value="adjudicated">Adjudicaciones cerradas</option>
-          <option value="adjudication_draft">Adjudicaciones en curso</option>
+          <option value="submitted">
+            {tr("Submitted reviews", "Revisiones enviadas")}
+          </option>
+          <option value="draft">{tr("Drafts", "Borradores")}</option>
+          <option value="adjudicated">
+            {tr("Completed adjudications", "Adjudicaciones cerradas")}
+          </option>
+          <option value="adjudication_draft">
+            {tr("Adjudications in progress", "Adjudicaciones en curso")}
+          </option>
         </select>
       </label>
       <p>
-        {s.documents} documentos · {s.reviewers} participantes · {s.reviews}{" "}
-        revisiones · {s.words} palabras procesadas
+        {s.documents} {tr("documents ·", "documentos ·")} {s.reviewers}{" "}
+        {tr("participants ·", "participantes ·")} {s.reviews}{" "}
+        {tr("reviews ·", "revisiones ·")} {s.words}{" "}
+        {tr("words processed", "palabras procesadas")}
       </p>
       {!s.reviews ? (
-        <p>Sin observaciones para este conjunto.</p>
+        <p>
+          {tr(
+            "No observations in this group.",
+            "Sin observaciones para este conjunto.",
+          )}
+        </p>
       ) : (
         <>
           <div className="measures">
             {[
-              [t.modified, "Menciones modificadas"],
-              [t.field_changes, "Cambios netos de campo"],
-              [s.actions.value_changes || 0, "Cambios antes de deshacer"],
-              [s.actions.undo || 0, "Deshacer"],
-              [num(s.active.total), "Segundos activos"],
-              [pct(s.shortcut_rate), "Operaciones por teclado"],
+              [t.modified, tr("Modified mentions", "Menciones modificadas")],
+              [
+                t.field_changes,
+                tr("Net field changes", "Cambios netos de campo"),
+              ],
+              [
+                s.actions.value_changes || 0,
+                tr("Changes before undo", "Cambios antes de deshacer"),
+              ],
+              [s.actions.undo || 0, tr("Undo", "Deshacer")],
+              [num(s.active.total), tr("Active seconds", "Segundos activos")],
+              [
+                pct(s.shortcut_rate),
+                tr("Keyboard actions", "Operaciones por teclado"),
+              ],
             ].map(([n, k]) => (
               <div key={k}>
                 <strong>{n}</strong>
@@ -384,17 +524,24 @@ function StudyPanel({ study, agreement }) {
               </div>
             ))}
           </div>
-          <h3>Cambios netos por etiqueta</h3>
+          <h3>{tr("Net changes by label", "Cambios netos por etiqueta")}</h3>
           <p>
-            Modificadas o retiradas sobre iniciales ·{" "}
+            {tr(
+              "Modified or removed as a share of initial mentions ·",
+              "Modificadas o retiradas sobre iniciales ·",
+            )}{" "}
             {pct(t.changed_or_removed_rate)}
-            {ci(s.changed_or_removed_ci95, pct)}. Las altas se cuentan aparte.
+            {ci(s.changed_or_removed_ci95, pct)}
+            {tr(
+              ". Additions are counted separately.",
+              ". Las altas se cuentan aparte.",
+            )}
           </p>
           <div className="table">
             <table>
               <thead>
                 <tr>
-                  <th>Origen</th>
+                  <th>{tr("Source", "Origen")}</th>
                   {names.map((k, i) => (
                     <th key={i}>{k}</th>
                   ))}
@@ -420,21 +567,26 @@ function StudyPanel({ study, agreement }) {
             </p>
           ))}
           <details>
-            <summary>Modificaciones por atributo y confianza</summary>
+            <summary>
+              {tr(
+                "Changes by attribute and confidence",
+                "Modificaciones por atributo y confianza",
+              )}
+            </summary>
             <div className="table">
               <table>
                 <thead>
                   <tr>
                     {[
-                      "Etiqueta",
-                      "Atributo",
-                      "Banda",
-                      "Elegibles",
-                      "Cambios",
+                      tr("Label", "Etiqueta"),
+                      tr("Attribute", "Atributo"),
+                      tr("Band", "Banda"),
+                      tr("Eligible", "Elegibles"),
+                      tr("Changes", "Cambios"),
                       "%",
-                      "Completados",
+                      tr("Filled", "Completados"),
                       "ND",
-                      "Dudas",
+                      tr("Flagged", "Dudas"),
                     ].map((k) => (
                       <th key={k}>{k}</th>
                     ))}
@@ -446,7 +598,7 @@ function StudyPanel({ study, agreement }) {
                       {[
                         r.label,
                         label(r.attribute),
-                        r.band,
+                        displayBand(r.band),
                         r.eligible,
                         r.changed,
                         pct(r.rate),
@@ -462,23 +614,26 @@ function StudyPanel({ study, agreement }) {
               </table>
             </div>
           </details>
-          <h3>Tiempo por revisión · segundos</h3>
+          <h3>
+            {tr("Time per review · seconds", "Tiempo por revisión · segundos")}
+          </h3>
           <p>
-            Media activa {num(s.active.mean)}
-            {ci(s.mean_active_ci95)} · {pct(s.active_fraction)} del tiempo
-            transcurrido · {s.sessions.resumes || 0} reanudaciones
+            {tr("Mean active time", "Media activa")} {num(s.active.mean)}
+            {ci(s.mean_active_ci95)} · {pct(s.active_fraction)}{" "}
+            {tr("of elapsed time ·", "del tiempo transcurrido ·")}{" "}
+            {s.sessions.resumes || 0} {tr("resumptions", "reanudaciones")}
           </p>
           <div className="table">
             <table>
               <thead>
                 <tr>
                   {[
-                    "Medida",
+                    tr("Measure", "Medida"),
                     "n",
-                    "Media",
-                    "DE",
+                    tr("Mean", "Media"),
+                    tr("SD", "DE"),
                     "P25",
-                    "Mediana",
+                    tr("Median", "Mediana"),
                     "P75",
                     "P90",
                   ].map((k) => (
@@ -488,11 +643,13 @@ function StudyPanel({ study, agreement }) {
               </thead>
               <tbody>
                 {Object.entries({
-                  Activo: s.active,
-                  Transcurrido: s.elapsed,
-                  "Por 100 palabras": s.seconds_per_100_words,
-                  "Por mención": s.seconds_per_mention,
-                  "Hasta la primera acción": s.active_until_first_action,
+                  [tr("Active", "Activo")]: s.active,
+                  [tr("Elapsed", "Transcurrido")]: s.elapsed,
+                  [tr("Per 100 words", "Por 100 palabras")]:
+                    s.seconds_per_100_words,
+                  [tr("Per mention", "Por mención")]: s.seconds_per_mention,
+                  [tr("Until first action", "Hasta la primera acción")]:
+                    s.active_until_first_action,
                 }).map(([k, r]) => (
                   <tr key={k}>
                     <td>{k}</td>
@@ -510,12 +667,18 @@ function StudyPanel({ study, agreement }) {
       )}
       {agreement?.concordance && (
         <>
-          <h3>Acuerdo en pares strict de revisiones enviadas</h3>
+          <h3>
+            {tr(
+              "Agreement on strict pairs in submitted reviews",
+              "Acuerdo en pares strict de revisiones enviadas",
+            )}
+          </h3>
           {Object.entries(agreement.concordance).map(
             ([k, r]: [string, any]) => (
               <p key={k}>
-                {label(k)} · {r.same}/{r.n} · {pct(r.agreement)} · κ de Cohen{" "}
-                {num(r.kappa)} · {r.excluded} excluidos
+                {label(k)} · {r.same}/{r.n} · {pct(r.agreement)}{" "}
+                {tr("· Cohen’s κ", "· κ de Cohen")} {num(r.kappa)} ·{" "}
+                {r.excluded} {tr("excluded", "excluidos")}
               </p>
             ),
           )}
@@ -530,12 +693,14 @@ function Report({ report, projectId }) {
     <article className="card">
       <h2>
         {stats.mode === "blind"
-          ? "Referencia ciega adjudicada"
-          : "Revisión asistida"}
+          ? tr("Adjudicated blind reference", "Referencia ciega adjudicada")
+          : tr("Assisted review", "Revisión asistida")}
       </h2>
       <p>
-        {stats.documents} documentos · {stats.pending_documents} sin envío ·{" "}
-        {stats.frozen} adjudicados · {stats.reviewed_empty} envíos vacíos
+        {stats.documents} {tr("documents ·", "documentos ·")}{" "}
+        {stats.pending_documents} {tr("not submitted ·", "sin envío ·")}{" "}
+        {stats.frozen} {tr("adjudicated ·", "adjudicados ·")}{" "}
+        {stats.reviewed_empty} {tr("empty submissions", "envíos vacíos")}
       </p>
       <div className="exportbox">
         <button
@@ -543,7 +708,10 @@ function Report({ report, projectId }) {
           onClick={async () => {
             if (
               confirm(
-                "El JSON contiene estadísticas agregadas exactas. Revise las celdas pequeñas y obtenga autorización antes de compartir cualquier resultado.",
+                tr(
+                  "This JSON contains exact aggregates. Review small groups and obtain approval before sharing any results.",
+                  "El JSON contiene estadísticas agregadas exactas. Revise las celdas pequeñas y obtenga autorización antes de compartir cualquier resultado.",
+                ),
               )
             )
               download(
@@ -552,14 +720,21 @@ function Report({ report, projectId }) {
               );
           }}
         >
-          Estadísticas para publicación
+          {tr("Publication statistics", "Estadísticas para publicación")}
         </button>
         <p>
-          JSON local sin notas, menciones, nombres ni identificadores. Los
-          grupos pequeños pueden ser identificables.
+          {tr(
+            "Local JSON without notes, mentions, names or identifiers. Small groups may be identifiable.",
+            "JSON local sin notas, menciones, nombres ni identificadores. Los grupos pequeños pueden ser identificables.",
+          )}
         </p>
         <details>
-          <summary>Equivalencias locales · se excluyen del archivo</summary>
+          <summary>
+            {tr(
+              "Local code key · excluded from the file",
+              "Equivalencias locales · se excluyen del archivo",
+            )}
+          </summary>
           {Object.values(report.local_legend).map((lookup: any, i) => (
             <p key={i}>
               {Object.entries(lookup)
@@ -570,29 +745,41 @@ function Report({ report, projectId }) {
         </details>
       </div>
       <Scores s={evaluation} />
-      <h3>Acuerdo entre revisores · {stats.agreement_docs} documentos</h3>
+      <h3>
+        {tr("Reviewer agreement ·", "Acuerdo entre revisores ·")}{" "}
+        {stats.agreement_docs} {tr("documents", "documentos")}
+      </h3>
       <Scores s={agreement} />
       <StudyPanel study={stats.study} agreement={agreement} />
-      <h3>Actividad global y cobertura · incluye borradores</h3>
+      <h3>
+        {tr(
+          "Overall activity and coverage · includes drafts",
+          "Actividad global y cobertura · incluye borradores",
+        )}
+      </h3>
       <p>
-        {stats.keyboard} de {stats.decisions} acciones por teclado ·{" "}
-        {stats.net.modified || 0} menciones modificadas
+        {stats.keyboard} {tr("of", "de")} {stats.decisions}{" "}
+        {tr("keyboard actions ·", "acciones por teclado ·")}{" "}
+        {stats.net.modified || 0}{" "}
+        {tr("modified mentions", "menciones modificadas")}
       </p>
       <div className="table">
         <table>
           <thead>
             <tr>
-              <th>Tipo / campo / confianza</th>
-              <th>Pendiente</th>
-              <th>Confirmado</th>
-              <th>Corregido</th>
-              <th>Para adjudicar</th>
+              <th>
+                {tr("Type / field / confidence", "Tipo / campo / confianza")}
+              </th>
+              <th>{tr("Pending", "Pendiente")}</th>
+              <th>{tr("Confirmed", "Confirmado")}</th>
+              <th>{tr("Corrected", "Corregido")}</th>
+              <th>{tr("For adjudication", "Para adjudicar")}</th>
             </tr>
           </thead>
           <tbody>
             {Object.entries(stats.states).map(([k, v]) => (
               <tr key={k}>
-                <td>{k}</td>
+                <td>{displayGroup(k)}</td>
                 {["pending", "confirmed", "corrected", "doubt"].map((a) => (
                   <td key={a}>{v[a] || 0}</td>
                 ))}
@@ -601,25 +788,29 @@ function Report({ report, projectId }) {
           </tbody>
         </table>
       </div>
-      <h3>Tiempo estimado · segundos</h3>
+      <h3>{tr("Estimated time · seconds", "Tiempo estimado · segundos")}</h3>
       <div className="table">
         <table>
           <thead>
             <tr>
-              <th>Unidad</th>
+              <th>{tr("Unit", "Unidad")}</th>
               <th>n</th>
               <th>P25</th>
-              <th>Mediana</th>
+              <th>{tr("Median", "Mediana")}</th>
               <th>P75</th>
               <th>P90</th>
             </tr>
           </thead>
           <tbody>
             {Object.entries({
-              "Activo por documento": stats.active_seconds,
-              "Transcurrido por documento": stats.elapsed_seconds,
-              "Activo por mención · razón por revisión":
-                stats.seconds_per_mention,
+              [tr("Active per document", "Activo por documento")]:
+                stats.active_seconds,
+              [tr("Elapsed per document", "Transcurrido por documento")]:
+                stats.elapsed_seconds,
+              [tr(
+                "Active per mention · ratio per review",
+                "Activo por mención · razón por revisión",
+              )]: stats.seconds_per_mention,
             }).map(([k, v]: [string, any]) => (
               <tr key={k}>
                 <td>{k}</td>
@@ -632,18 +823,26 @@ function Report({ report, projectId }) {
         </table>
       </div>
       <p>
-        {stats.reviewed_mentions} menciones revisadas · {stats.net.added || 0}{" "}
-        altas y {stats.net.removed || 0} rechazos netos ·{" "}
-        {stats.actions.undo || 0} operaciones deshechas
+        {stats.reviewed_mentions}{" "}
+        {tr("mentions reviewed ·", "menciones revisadas ·")}{" "}
+        {stats.net.added || 0} {tr("additions and", "altas y")}{" "}
+        {stats.net.removed || 0} {tr("net rejections ·", "rechazos netos ·")}{" "}
+        {stats.actions.undo || 0} {tr("undo actions", "operaciones deshechas")}
       </p>
       <details>
-        <summary>Recuentos brutos, acciones y cambios por campo</summary>
+        <summary>
+          {tr(
+            "Raw counts, actions and changes by field",
+            "Recuentos brutos, acciones y cambios por campo",
+          )}
+        </summary>
         <pre>{JSON.stringify(stats, null, 2)}</pre>
       </details>
     </article>
   );
 }
 function App() {
+  const [lang, changeLang] = state(language());
   const [me, set] = state<any>();
   const [pid, open] = state("");
   const [report, show] = state<any>();
@@ -661,10 +860,19 @@ function App() {
         <strong>
           DT4H <span>Review Tool</span>
         </strong>
-        <small>Solo datos sintéticos</small>
-        <a href="/DT4H-Guide.pdf" target="_blank" rel="noopener">
-          Guía PDF · EN
-        </a>
+        <small>{tr("Synthetic data only", "Solo datos sintéticos")}</small>
+        <select
+          className="language"
+          aria-label="Language / Idioma"
+          value={lang}
+          onChange={(e) => {
+            setLanguage(e.target.value);
+            changeLang(language());
+          }}
+        >
+          <option value="en">English</option>
+          <option value="es">Castellano</option>
+        </select>
         {me && (
           <>
             <button
@@ -674,7 +882,7 @@ function App() {
                 reload();
               }}
             >
-              Proyectos
+              {tr("Projects", "Proyectos")}
             </button>
             <button
               onClick={async () => {
@@ -684,7 +892,7 @@ function App() {
                 show(null);
               }}
             >
-              Salir · {me.name}
+              {tr("Sign out ·", "Salir ·")} {me.name}
             </button>
           </>
         )}
@@ -692,21 +900,32 @@ function App() {
       {!me ? (
         <main className="signin">
           <section className="welcome">
-            <div className="eyebrow">DT4H &nbsp; / &nbsp; Entorno local</div>
+            <div className="eyebrow">
+              {tr("DT4H / Local workspace", "DT4H / Entorno local")}
+            </div>
             <h1>
-              Revisión de
+              {tr("Clinical", "Revisión de")}
               <br />
-              anotaciones clínicas
+              {tr("annotation review", "anotaciones clínicas")}
             </h1>
-            <p>Lea la nota, compruebe cada mención y guarde sus decisiones.</p>
+            <p>
+              {tr(
+                "Read the note, check each mention and save your decisions.",
+                "Lea la nota, compruebe cada mención y guarde sus decisiones.",
+              )}
+            </p>
             <div className="paper">
-              <div className="eyebrow">NOTA SINTÉTICA &nbsp; / &nbsp; 01</div>
+              <div className="eyebrow">
+                {tr("SYNTHETIC NOTE / 01", "NOTA SINTÉTICA / 01")}
+              </div>
               <div className="excerpt">
-                Sin <mark>fiebre</mark> ni <mark>tos</mark>. Dolor leve.
+                {tr("No", "Sin")} <mark>{tr("fever", "fiebre")}</mark>{" "}
+                {tr("or", "ni")} <mark>{tr("cough", "tos")}</mark>
+                {tr(". Mild pain.", ". Dolor leve.")}
               </div>
               <div className="exampletags">
-                <span>Síntoma</span>
-                <span>Negación · Sí</span>
+                <span>{tr("Symptom", "Síntoma")}</span>
+                <span>{tr("Negation · Yes", "Negación · Sí")}</span>
               </div>
             </div>
           </section>
@@ -719,10 +938,12 @@ function App() {
               reload();
             }}
           >
-            <h2>Iniciar sesión</h2>
-            <p>Acceda con su cuenta local.</p>
+            <h2>{tr("Sign in", "Iniciar sesión")}</h2>
+            <p>
+              {tr("Use your local account.", "Acceda con su cuenta local.")}
+            </p>
             <label>
-              Usuario
+              {tr("Username", "Usuario")}
               <input
                 autoComplete="username"
                 value={auth.name}
@@ -730,7 +951,7 @@ function App() {
               />
             </label>
             <label>
-              Contraseña
+              {tr("Password", "Contraseña")}
               <input
                 type="password"
                 autoComplete="current-password"
@@ -738,20 +959,28 @@ function App() {
                 onChange={(e) => change({ ...auth, password: e.target.value })}
               />
             </label>
-            <button className="primary">Entrar</button>
+            <button className="primary">{tr("Sign in", "Entrar")}</button>
             <div className="signup">
-              ¿Primera vez? Escriba su usuario y una contraseña de 8 caracteres
-              o más y pulse <b>Registrarse</b>.
+              {tr(
+                "New here? Enter a username and a password of at least eight characters, then select",
+                "¿Primera vez? Escriba su usuario y una contraseña de 8 caracteres o más y pulse",
+              )}{" "}
+              <b>{tr("Register", "Registrarse")}</b>.
             </div>
             <button
               type="button"
               onClick={async () => {
                 await api("register", auth);
                 change({ name: "", password: "" });
-                alert("Solicitud pendiente");
+                alert(
+                  tr(
+                    "Your request is awaiting approval.",
+                    "Solicitud pendiente",
+                  ),
+                );
               }}
             >
-              Registrarse
+              {tr("Register", "Registrarse")}
             </button>
           </form>
         </main>
@@ -764,17 +993,27 @@ function App() {
           <div>
             <section className="card projects">
               <div className="eyebrow">
-                {me.admin ? "Administración" : "Revisión clínica"} · {me.name}
+                {me.admin
+                  ? tr("Administration", "Administración")
+                  : tr("Clinical review", "Revisión clínica")}{" "}
+                · {me.name}
               </div>
               <h2>
-                Proyectos <span className="count">{me.projects.length}</span>
+                {tr("Projects", "Proyectos")}{" "}
+                <span className="count">{me.projects.length}</span>
               </h2>
               {!me.projects.length && (
                 <p>
-                  No hay proyectos asignados.{" "}
+                  {tr("No projects assigned.", "No hay proyectos asignados.")}{" "}
                   {me.admin
-                    ? "Cree uno con el ejemplo incluido."
-                    : "Solicite acceso al administrador."}
+                    ? tr(
+                        "Create one with the built-in example.",
+                        "Cree uno con el ejemplo incluido.",
+                      )
+                    : tr(
+                        "Ask the administrator for access.",
+                        "Solicite acceso al administrador.",
+                      )}
                 </p>
               )}
               {me.projects.map((p) => (
@@ -783,7 +1022,9 @@ function App() {
                     {p.name} →
                   </button>{" "}
                   <span className="badge">
-                    {p.mode === "blind" ? "Ciego" : "Asistido"}
+                    {p.mode === "blind"
+                      ? tr("Blind", "Ciego")
+                      : tr("Assisted", "Asistido")}
                   </span>
                   {me.admin && (
                     <>
@@ -795,16 +1036,24 @@ function App() {
                           })
                         }
                       >
-                        Panel
+                        {tr("Dashboard", "Panel")}
                       </button>
                       <details>
-                        <summary>Exportar anotaciones</summary>
+                        <summary>
+                          {tr("Export annotations", "Exportar anotaciones")}
+                        </summary>
                         <div className="sensitive">
-                          <b>Uso interno · contiene texto</b>
+                          <b>
+                            {tr(
+                              "Internal use · contains text",
+                              "Uso interno · contiene texto",
+                            )}
+                          </b>
                           <p>
-                            Adjudique todas las notas para descargar el proyecto
-                            final. Conserve estos archivos dentro del entorno
-                            autorizado.
+                            {tr(
+                              "Adjudicate all notes to download the final project. Keep these files in the authorized environment.",
+                              "Adjudique todas las notas para descargar el proyecto final. Conserve estos archivos dentro del entorno autorizado.",
+                            )}
                           </p>
                           {["final", "brat"].map((op) => (
                             <button
@@ -812,9 +1061,16 @@ function App() {
                               onClick={async () => {
                                 if (
                                   confirm(
-                                    "Contiene texto y anotaciones. Solo para uso interno. Se exporta la referencia final sin historial." +
+                                    tr(
+                                      "Contains text and annotations. Internal use only. The final reference excludes the review history.",
+                                      "Contiene texto y anotaciones. Solo para uso interno. Se exporta la referencia final sin historial.",
+                                    ) +
                                       (op === "brat"
-                                        ? " BRAT omite puntuaciones, señales y datos de origen. Consulte schema.json para los nombres originales."
+                                        ? " " +
+                                          tr(
+                                            "BRAT omits scores, cues and source data. See schema.json for the original names.",
+                                            "BRAT omite puntuaciones, señales y datos de origen. Consulte schema.json para los nombres originales.",
+                                          )
                                         : ""),
                                   )
                                 )
@@ -832,7 +1088,10 @@ function App() {
                         </div>
                         <details>
                           <summary>
-                            Otras capas y exportaciones parciales
+                            {tr(
+                              "Other layers and partial exports",
+                              "Otras capas y exportaciones parciales",
+                            )}
                           </summary>
                           <button
                             onClick={async () =>
@@ -842,7 +1101,10 @@ function App() {
                               )
                             }
                           >
-                            Exportar texto y capas
+                            {tr(
+                              "Export text and layers",
+                              "Exportar texto y capas",
+                            )}
                           </button>
                           {["original", "gold"].map((layer) => (
                             <button
@@ -850,7 +1112,10 @@ function App() {
                               onClick={async () => {
                                 if (
                                   confirm(
-                                    "Se exporta solo esta capa con el texto. La referencia incluye únicamente documentos adjudicados. El historial y las demás capas quedan fuera.",
+                                    tr(
+                                      "This download includes this layer and the text. The reference includes only adjudicated documents. History and other layers are excluded.",
+                                      "Se exporta solo esta capa con el texto. La referencia incluye únicamente documentos adjudicados. El historial y las demás capas quedan fuera.",
+                                    ),
                                   )
                                 )
                                   download(
@@ -860,15 +1125,27 @@ function App() {
                               }}
                             >
                               Parquet ·{" "}
-                              {layer === "gold" ? "referencia" : "original"}
+                              {layer === "gold"
+                                ? tr("reference", "referencia")
+                                : "original"}
                             </button>
                           ))}
                         </details>
                       </details>
                       <details>
-                        <summary>Asignaciones y auditoría</summary>
+                        <summary>
+                          {tr(
+                            "Assignments and audit",
+                            "Asignaciones y auditoría",
+                          )}
+                        </summary>
                         {!me.users.some((a) => a.status === "active") && (
-                          <p>Apruebe una cuenta antes de asignarla.</p>
+                          <p>
+                            {tr(
+                              "Approve an account before assigning it.",
+                              "Apruebe una cuenta antes de asignarla.",
+                            )}
+                          </p>
                         )}
                         {me.users
                           .filter((a) => a.status === "active")
@@ -897,7 +1174,10 @@ function App() {
                             )
                           }
                         >
-                          Historial privado con menciones
+                          {tr(
+                            "Private history with mentions",
+                            "Historial privado con menciones",
+                          )}
                         </button>
                       </details>
                     </>
@@ -907,9 +1187,14 @@ function App() {
             </section>
             {me.admin && (
               <section className="card">
-                <h2>Cuentas</h2>
+                <h2>{tr("Accounts", "Cuentas")}</h2>
                 {!me.users.length && (
-                  <p>Las solicitudes de registro aparecerán aquí.</p>
+                  <p>
+                    {tr(
+                      "Registration requests will appear here.",
+                      "Las solicitudes de registro aparecerán aquí.",
+                    )}
+                  </p>
                 )}
                 {me.users.map((a) => (
                   <p key={a.id}>
@@ -917,17 +1202,17 @@ function App() {
                     <span className="badge">
                       {
                         {
-                          active: "Activa",
-                          pending: "Pendiente",
-                          denied: "Denegada",
-                          inactive: "Inactiva",
+                          active: tr("Active", "Activa"),
+                          pending: tr("Pending", "Pendiente"),
+                          denied: tr("Denied", "Denegada"),
+                          inactive: tr("Inactive", "Inactiva"),
                         }[a.status]
                       }
                     </span>{" "}
                     {Object.entries({
-                      active: "Aprobar",
-                      denied: "Denegar",
-                      inactive: "Desactivar",
+                      active: tr("Approve", "Aprobar"),
+                      denied: tr("Deny", "Denegar"),
+                      inactive: tr("Deactivate", "Desactivar"),
                     }).map(([status, t]) => (
                       <button
                         key={status}
@@ -950,29 +1235,34 @@ function App() {
                 let f = e.currentTarget;
                 await api("password", Object.fromEntries(new FormData(f)));
                 f.reset();
-                alert("Actualizada");
+                alert(tr("Password updated", "Actualizada"));
               }}
             >
-              <h3>Cambiar contraseña</h3>
-              <small>Use al menos 8 caracteres para la nueva contraseña.</small>
+              <h3>{tr("Change password", "Cambiar contraseña")}</h3>
+              <small>
+                {tr(
+                  "Use at least eight characters for your new password.",
+                  "Use al menos 8 caracteres para la nueva contraseña.",
+                )}
+              </small>
               <input
                 type="password"
                 name="current"
                 autoComplete="current-password"
-                aria-label="Actual"
+                aria-label={tr("Current", "Actual")}
                 required
-                placeholder="Actual"
+                placeholder={tr("Current", "Actual")}
               />
               <input
                 type="password"
                 name="password"
-                aria-label="Nueva"
+                aria-label={tr("New", "Nueva")}
                 autoComplete="new-password"
                 required
                 minLength={8}
-                placeholder="Nueva"
+                placeholder={tr("New", "Nueva")}
               />
-              <button>Actualizar</button>
+              <button>{tr("Update", "Actualizar")}</button>
             </form>
           </div>
           {me.admin && <Wizard reload={reload} />}
@@ -990,18 +1280,23 @@ function confidence(v: any, cuts: number[]) {
     String(v).trim() === "" ||
     !(Number(v) >= 0 && Number(v) <= 1)
   )
-    return (v == null ? "" : String(v) + " · ") + "sin puntuación comparable";
+    return (
+      (v == null ? "" : String(v) + " · ") +
+      tr("no comparable score", "sin puntuación comparable")
+    );
   return (
     v +
     " · " +
-    ["baja", "media", "alta", "muy alta"][cuts.filter((x) => +v >= x).length]
+    displayBand(
+      ["baja", "media", "alta", "muy alta"][cuts.filter((x) => +v >= x).length],
+    )
   );
 }
 function context(t: string, m: Item) {
   let a = units(t, m.start),
     b = units(t, m.end);
   const parts = Array.from(
-    new Intl.Segmenter("es", { granularity: "sentence" }).segment(t),
+    new Intl.Segmenter(language(), { granularity: "sentence" }).segment(t),
   );
   const first = parts.findIndex((p) => p.index + p.segment.length > a),
     last = parts.findIndex((p) => p.index + p.segment.length >= b);
@@ -1024,6 +1319,54 @@ function context(t: string, m: Item) {
         {t.slice(b, parts[last + 2]?.index)}
       </div>
     </div>
+  );
+}
+function FieldComment({ field, value, locked, save }) {
+  const [draft, setDraft] = state(value);
+  if (locked && !value) return null;
+  const name = tr("Comment", "Comentario") + " · " + label(field);
+  return (
+    <details className="comment">
+      <summary>{value ? name : tr("Add comment", "Añadir comentario")}</summary>
+      {locked ? (
+        <p className="commentText">{value}</p>
+      ) : (
+        <>
+          <textarea
+            rows={3}
+            maxLength={1500}
+            aria-label={name}
+            placeholder={tr(
+              "Explain your decision for this field",
+              "Explique su decisión sobre este campo",
+            )}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+          />
+          <button
+            className="primary"
+            type="button"
+            disabled={!draft.trim() || draft.trim() === value}
+            onClick={() => save(draft.trim())}
+          >
+            {tr("Save comment", "Guardar comentario")}
+          </button>
+          {value && (
+            <button type="button" onClick={() => save("")}>
+              {tr("Delete comment", "Eliminar comentario")}
+            </button>
+          )}
+          {draft !== value && (
+            <small>
+              {tr(
+                "Unsaved comment. Save before moving on.",
+                "Comentario sin guardar. Guárdelo antes de continuar.",
+              )}
+            </small>
+          )}
+        </>
+      )}
+    </details>
   );
 }
 function Workspace({ pid, me }) {
@@ -1115,7 +1458,7 @@ function Workspace({ pid, me }) {
   const active = () => {
     last.current = Date.now();
   };
-  if (!q) return <p>Cargando…</p>;
+  if (!q) return <p>{tr("Loading…", "Cargando…")}</p>;
   const c = q.config,
     blind = c.mode === "blind",
     items: Item[] = w?.items || [],
@@ -1172,7 +1515,7 @@ function Workspace({ pid, me }) {
       if (!applicable(r.items[index], field) || action === "add")
         focus("mention");
       pick(null);
-      note("");
+      if (action !== "comment") note("");
       if (r.done) {
         clock(false);
         refresh();
@@ -1255,32 +1598,41 @@ function Workspace({ pid, me }) {
   return (
     <div onPointerDown={active} onKeyDown={active} onScrollCapture={active}>
       <nav>
-        <button onClick={() => toggle(!visible)}>☰ Cola</button>
+        <button onClick={() => toggle(!visible)}>
+          {tr("☰ Queue", "☰ Cola")}
+        </button>
         {w && (
           <button aria-expanded={inspector} onClick={() => expand(!inspector)}>
             Inspector
           </button>
         )}
-        <b>{c.name}</b> · {blind ? "Ciego" : "Asistido"}{" "}
+        <b>{c.name}</b> ·{" "}
+        {blind ? tr("Blind", "Ciego") : tr("Assisted", "Asistido")}{" "}
         {w && (
           <>
             <span role="status">
               {w.done
-                ? "✓ Cerrado"
+                ? tr("✓ Closed", "✓ Cerrado")
                 : live
-                  ? "● Midiendo actividad"
-                  : "Ⅱ En pausa"}
+                  ? tr("● Tracking activity", "● Midiendo actividad")
+                  : tr("Ⅱ Paused", "Ⅱ En pausa")}
             </span>
             {live && (
               <small>
-                Tramo activo · {Math.floor(seconds / 60)} min {seconds % 60} s
+                {tr("Active session ·", "Tramo activo ·")}{" "}
+                {Math.floor(seconds / 60)} min {seconds % 60} s
               </small>
             )}
             {!w.done && !live && (
-              <button onClick={() => load(w.doc, w.judge)}>Reanudar</button>
+              <button onClick={() => load(w.doc, w.judge)}>
+                {tr("Resume", "Reanudar")}
+              </button>
             )}
             <span>
-              {w.judge ? "Adjudicación" : "Revisión"} · {pending} pendientes
+              {w.judge
+                ? tr("Adjudication", "Adjudicación")
+                : tr("Review", "Revisión")}{" "}
+              · {pending} {tr("pending", "pendientes")}
             </span>
           </>
         )}
@@ -1291,15 +1643,16 @@ function Workspace({ pid, me }) {
       >
         {visible && (
           <aside className="queue">
-            <div className="eyebrow">Mi progreso</div>
-            <h3>Documentos</h3>
+            <div className="eyebrow">{tr("My progress", "Mi progreso")}</div>
+            <h3>{tr("Documents", "Documentos")}</h3>
             <progress
               max={q.docs.length}
               value={finished}
-              aria-label="Progreso"
+              aria-label={tr("Progress", "Progreso")}
             />
             <small>
-              {finished} de {q.docs.length} enviados
+              {finished} {tr("of", "de")} {q.docs.length}{" "}
+              {tr("submitted", "enviados")}
             </small>
             {q.docs.map((d, i) => (
               <div key={d.id}>
@@ -1307,11 +1660,13 @@ function Workspace({ pid, me }) {
                   className={d.id === w?.doc ? "primary" : ""}
                   onClick={() => load(d.id)}
                 >
-                  Nota {i + 1} <span>{d.status}</span>
+                  {tr("Note", "Nota")} {i + 1} <span>{message(d.status)}</span>
                 </button>
                 {d.ready && (
                   <button onClick={() => load(d.id, true)}>
-                    {d.frozen ? "Ver referencia" : "Adjudicar"}
+                    {d.frozen
+                      ? tr("View reference", "Ver referencia")
+                      : tr("Adjudicate", "Adjudicar")}
                   </button>
                 )}
               </div>
@@ -1320,11 +1675,15 @@ function Workspace({ pid, me }) {
         )}
         {!w ? (
           <section className="card">
-            <div className="eyebrow">Revisión clínica</div>
-            <h2>Seleccione una nota</h2>
+            <div className="eyebrow">
+              {tr("Clinical review", "Revisión clínica")}
+            </div>
+            <h2>{tr("Select a note", "Seleccione una nota")}</h2>
             <p>
-              Las decisiones se guardan automáticamente. El reloj comienza al
-              abrir una nota.
+              {tr(
+                "Decisions are saved automatically. The timer starts when you open a note.",
+                "Las decisiones se guardan automáticamente. El reloj comienza al abrir una nota.",
+              )}
             </p>
             {q.docs.some((d) => d.status !== "Enviado") && (
               <button
@@ -1338,7 +1697,7 @@ function Workspace({ pid, me }) {
                   )
                 }
               >
-                Continuar revisión →
+                {tr("Continue review →", "Continuar revisión →")}
               </button>
             )}
           </section>
@@ -1346,8 +1705,13 @@ function Workspace({ pid, me }) {
           <>
             <section className="reader">
               <div className="readerTitle">
-                <h2>Nota {q.docs.findIndex((d) => d.id === w.doc) + 1}</h2>
-                <span className="badge">{items.length} menciones</span>
+                <h2>
+                  {tr("Note", "Nota")}{" "}
+                  {q.docs.findIndex((d) => d.id === w.doc) + 1}
+                </h2>
+                <span className="badge">
+                  {items.length} {tr("mentions", "menciones")}
+                </span>
                 {live && (
                   <button
                     disabled={!pending}
@@ -1359,7 +1723,7 @@ function Workspace({ pid, me }) {
                       expand(true);
                     }}
                   >
-                    Siguiente pendiente →
+                    {tr("Next pending →", "Siguiente pendiente →")}
                   </button>
                 )}
               </div>
@@ -1378,23 +1742,27 @@ function Workspace({ pid, me }) {
                   </button>
                 ))}{" "}
                 <button onClick={() => text.current.focus()}>
-                  Documento completo
+                  {tr("Full document", "Documento completo")}
                 </button>
                 <button disabled={!live} onClick={() => edit("undo")}>
-                  Deshacer
+                  {tr("Undo", "Deshacer")}
                 </button>
               </div>
               {m && (
                 <>
-                  <div className="eyebrow">Contexto de la mención</div>
+                  <div className="eyebrow">
+                    {tr("Mention context", "Contexto de la mención")}
+                  </div>
                   {context(w.text, m)}
                 </>
               )}
-              <div className="eyebrow">Texto original</div>
+              <div className="eyebrow">
+                {tr("Original text", "Texto original")}
+              </div>
               <div
                 className="note"
                 tabIndex={0}
-                aria-label="Visor de texto"
+                aria-label={tr("Text viewer", "Visor de texto")}
                 ref={text}
                 style={{ fontSize: zoom * 0.19 + "px" }}
                 onKeyDown={key}
@@ -1441,9 +1809,14 @@ function Workspace({ pid, me }) {
                 })}
               </div>
               <div className="bar">
-                <small>Seleccione texto para añadir o ajustar.</small>
+                <small>
+                  {tr(
+                    "Select text to add a mention or adjust its boundaries.",
+                    "Seleccione texto para añadir o ajustar.",
+                  )}
+                </small>
                 <select
-                  aria-label="Etiqueta nueva"
+                  aria-label={tr("New label", "Etiqueta nueva")}
                   value={type || c.labels[0]}
                   onChange={(e) => choose(e.target.value)}
                 >
@@ -1460,7 +1833,7 @@ function Workspace({ pid, me }) {
                     })
                   }
                 >
-                  Añadir
+                  {tr("Add", "Añadir")}
                 </button>
                 <button
                   disabled={!sel || !m || !live}
@@ -1468,7 +1841,7 @@ function Workspace({ pid, me }) {
                     edit("change", "mention", { ...sel, label: m.label })
                   }
                 >
-                  Ajustar límites
+                  {tr("Adjust boundaries", "Ajustar límites")}
                 </button>
               </div>
               <div className="mentions">
@@ -1485,10 +1858,13 @@ function Workspace({ pid, me }) {
                 ))}
               </div>
               <details>
-                <summary>Atajos del visor</summary>↑ ↓ menciones · ← → campos ·
-                Ctrl+A confirma · Ctrl+D rechaza. Alternativas en orden{" "}
+                <summary>{tr("Viewer shortcuts", "Atajos del visor")}</summary>
+                {tr(
+                  "↑ ↓ mentions · ← → fields · Ctrl+A confirms · Ctrl+D rejects. Alternative keys in order",
+                  "↑ ↓ menciones · ← → campos · Ctrl+A confirma · Ctrl+D rechaza. Alternativas en orden",
+                )}{" "}
                 <input
-                  aria-label="Atajos"
+                  aria-label={tr("Shortcuts", "Atajos")}
                   maxLength={2}
                   value={keys}
                   onChange={(e) => bind(e.target.value.toLowerCase())}
@@ -1497,12 +1873,23 @@ function Workspace({ pid, me }) {
               {w.others.map((list, i) => (
                 <details key={i}>
                   <summary>
-                    Revisión {i + 1} · {list.length}
+                    {tr("Review", "Revisión")} {i + 1} · {list.length}
                   </summary>
                   {list.map((a) => (
                     <p key={a.id}>
                       {a.label} [{a.start}, {a.end}) {a.text} ·{" "}
-                      {JSON.stringify(a.attrs)} · {JSON.stringify(a.state)}
+                      {["mention", ...Object.keys(a.attrs)].map((k) => (
+                        <span className="reviewField" key={k}>
+                          <b>{label(k)}</b> ·{" "}
+                          {k !== "mention" && a.attrs[k] != null
+                            ? label(a.attrs[k]) + " · "
+                            : ""}
+                          {label(a.state[k] || "pending")}
+                          {a.comments?.[k] && (
+                            <span className="commentText">{a.comments[k]}</span>
+                          )}
+                        </span>
+                      ))}
                     </p>
                   ))}
                 </details>
@@ -1515,7 +1902,7 @@ function Workspace({ pid, me }) {
               </div>
               <input
                 className="resize"
-                aria-label="Ancho inspector"
+                aria-label={tr("Inspector width", "Ancho inspector")}
                 type="range"
                 min="305"
                 max="550"
@@ -1525,7 +1912,7 @@ function Workspace({ pid, me }) {
               <h3>
                 {m
                   ? m.text + " · [" + m.start + ", " + m.end + ")"
-                  : "Sin entidades"}
+                  : tr("No entities", "Sin entidades")}
               </h3>
               <fieldset disabled={!live}>
                 {m &&
@@ -1542,7 +1929,7 @@ function Workspace({ pid, me }) {
                       <small>{label(m.state[k] || "pending")}</small>
                       {k === "mention" ? (
                         <select
-                          aria-label="Etiqueta"
+                          aria-label={tr("Label", "Etiqueta")}
                           value={m.label}
                           onChange={(e) =>
                             edit("change", k, {
@@ -1567,7 +1954,7 @@ function Workspace({ pid, me }) {
                             }
                           >
                             <option disabled value="">
-                              Pendiente
+                              {tr("Pending", "Pendiente")}
                             </option>
                             {[...c.attrs[k], "ND"].map((v) => (
                               <option value={v} key={v}>
@@ -1585,24 +1972,38 @@ function Workspace({ pid, me }) {
                       )}
                       <div>
                         <button onClick={() => edit("confirm", k)}>
-                          ✓ Confirmar
+                          {tr("✓ Confirm", "✓ Confirmar")}
                         </button>
                         <button onClick={() => edit("reject", k)}>
-                          × Rechazar
+                          {tr("× Reject", "× Rechazar")}
                         </button>
                         {!w.judge && (
                           <button onClick={() => edit("doubt", k)}>
-                            ¿Adjudicar?
+                            {tr("Flag for adjudication", "¿Adjudicar?")}
                           </button>
                         )}
                       </div>
+                      <FieldComment
+                        key={m.id + k + (m.comments?.[k] ?? "")}
+                        field={k}
+                        value={m.comments?.[k] ?? ""}
+                        locked={w.done}
+                        save={(comment) =>
+                          edit("comment", k, { comment, reason: "" })
+                        }
+                      />
                     </section>
                   ))}
                 {!blind && (
-                  <small>Puntuación bruta del modelo · sin calibrar</small>
+                  <small>
+                    {tr(
+                      "Raw model score · uncalibrated",
+                      "Puntuación bruta del modelo · sin calibrar",
+                    )}
+                  </small>
                 )}
                 <input
-                  placeholder="Motivo opcional"
+                  placeholder={tr("Optional reason", "Motivo opcional")}
                   value={reason}
                   onChange={(e) => note(e.target.value)}
                 />
@@ -1610,15 +2011,25 @@ function Workspace({ pid, me }) {
                   className="primary"
                   disabled={!!pending}
                   onClick={() => {
-                    if (confirm("¿Cerrar y congelar esta versión?"))
+                    if (
+                      confirm(
+                        tr(
+                          "Close and freeze this version?",
+                          "¿Cerrar y congelar esta versión?",
+                        ),
+                      )
+                    )
                       edit("submit");
                   }}
                 >
                   {w.judge
-                    ? "Fijar referencia"
+                    ? tr("Freeze reference", "Fijar referencia")
                     : items.length
-                      ? "Enviar revisión"
-                      : "Revisado sin entidades"}
+                      ? tr("Submit review", "Enviar revisión")
+                      : tr(
+                          "Reviewed without entities",
+                          "Revisado sin entidades",
+                        )}
                 </button>
               </fieldset>
             </aside>

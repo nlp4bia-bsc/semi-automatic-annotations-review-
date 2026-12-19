@@ -1,0 +1,4 @@
+filename	label	start	end	span	ner_score	negation	negation_score	negation_cue	uncertainty	uncertainty_score	uncertainty_cue
+note	Symptom	13	18	fever	0.92	yes	0.89	No	no	0.39	""
+note	Symptom	22	27	cough	0.92	no	0.89	No	no	0.39	""
+note	Symptom	40	49	Follow-up	0.92	no	0.89		no	0.39	""

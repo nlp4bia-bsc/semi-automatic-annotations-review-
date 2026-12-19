@@ -1,0 +1,11 @@
+.deps/
+.venv/
+.py/
+node_modules/
+dist/
+*.sqlite*
+__pycache__/
+.*cache/
+
+.local-env/
+release/

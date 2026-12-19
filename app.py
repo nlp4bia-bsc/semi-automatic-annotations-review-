@@ -121,7 +121,19 @@ def edit(d, w, c, x, user, judge):
         else:
             check(m, "Seleccione una mención")
             check(key == "mention" or applicable(c, m, key), "Campo no aplicable")
-            if action == "reject" and key == "mention":
+            if action == "comment":
+                text = x.get("comment")
+                check(
+                    isinstance(text, str) and len(text) <= 1500, "Comentario inválido"
+                )
+                comments = m.setdefault("comments", {})
+                if text.strip():
+                    comments[key] = text.strip()
+                else:
+                    comments.pop(key, None)
+                if not comments:
+                    m.pop("comments", None)
+            elif action == "reject" and key == "mention":
                 items.remove(m)
             elif action in ["confirm", "reject", "doubt", "change"]:
                 if action == "change":
@@ -271,7 +283,7 @@ def report(p):
             ][log["kind"]] += 1
         for e in d["events"]:
             actions[e["kind"]] += 1
-            if "source" in e:
+            if "source" in e and e["kind"] != "comment":
                 total += 1
                 keys += e["source"] == "keyboard"
         for u, w in reviews.items():
@@ -380,6 +392,9 @@ def create_app(path="demo.sqlite", demo=False):
 
     @app.before_request
     def local_only():
+        # Reject stale copies even if an old deployment left a PDF in dist.
+        if request.path.lower().endswith(".pdf"):
+            abort(404)
         permit(
             request.remote_addr in ("127.0.0.1", "::1")
             and request.headers.get("Sec-Fetch-Site") not in ("cross-site", "same-site")
@@ -826,7 +841,10 @@ def dispatch(db, op, x):
         store.stop(db, u, now)
         if judge:
             if "gold" not in d:
-                d["gold"] = blank(copy.deepcopy(completed(d)[0]))
+                seed = copy.deepcopy(completed(d)[0])
+                for mention in seed:
+                    mention.pop("comments", None)
+                d["gold"] = blank(seed)
                 d["gold"]["baseline"] = completed(d)[0]
                 store.save(db, d)
             w = d["gold"]

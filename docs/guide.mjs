@@ -1,5 +1,5 @@
 import { chromium } from "playwright";
-import { readFileSync, mkdirSync, copyFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 const pic = (name, alt) =>
   '<img alt="' +
   alt +
@@ -42,14 +42,14 @@ ${page(
   1,
   "Setup   /   Administrator",
   "Start the local demo",
-  "Use the offline package on an Ubuntu 24.04 x86-64 computer with the system Python 3.12. All example notes are synthetic.",
+  "Use the offline package on an Ubuntu 24.04 x86-64 computer with the system Python 3.12. Use synthetic data only.",
   `
 ${step(1, "Extract the ZIP", "Unzip <code>DT4H-Offline.zip</code> into a private, writable folder. Open the extracted <b>DT4H</b> folder, then right-click inside it and choose <b>Open in Terminal</b>.")}
 ${step(2, "Run one command", '<pre>bash start.sh</pre>The first launch prepares the included dependencies offline. Leave the terminal open. When the server is ready, open <a href="http://127.0.0.1:5050">http://127.0.0.1:5050</a> in your browser.')}
 <div class="grid split" style="grid-template-columns:1fr 274px"><div>
-${step(3, "Sign in as administrator", "On a new installation, enter <code>admin</code> in both <b>Usuario</b> and <b>Contraseña</b>. Select <b>Entrar</b>.")}
-${step(4, "Change the password", "Under <b>Cambiar contraseña</b>, enter the current password in <b>Actual</b> and a unique password of at least eight characters in <b>Nueva</b>. Select <b>Actualizar</b>.")}</div>
-${pic("login", "Spanish sign-in and registration form")}</div>
+${step(3, "Sign in as administrator", "On a new installation, enter <code>admin</code> in both <b>Username</b> and <b>Password</b>. Select <b>Sign in</b>. English is the default. Choose <b>Castellano</b> in the top bar to switch to Spanish.")}
+${step(4, "Change the password", "Under <b>Change password</b>, enter the current password in <b>Current</b> and a unique password of at least eight characters in <b>New</b>. Select <b>Update</b>.")}</div>
+${pic("login", "English sign-in and registration form")}</div>
 <div class="box"><b>Stop and restart</b><br>Press <code>Ctrl+C</code> in the terminal to stop. Run the same command in the same folder to return to your accounts and projects. Keep <code>demo.sqlite</code> private.</div>`,
 )}
 ${page(
@@ -58,14 +58,14 @@ ${page(
   "Set up accounts and a project",
   "Use separate accounts on the same computer. The administrator approves a new account and then grants access to each project.",
   `
-${step(1, "Reviewer · Request an account", "Sign out with <b>Salir</b>. On the sign-in screen, choose a username and a password of at least eight characters. Select <b>Registrarse</b>. Wait for approval.")}
-${step(2, "Administrator · Approve the request", "Sign in as admin. In <b>Cuentas</b>, find the reviewer and select <b>Aprobar</b>. Use <b>Desactivar</b> to revoke access later.")}
+${step(1, "Reviewer · Request an account", "Sign out with <b>Sign out</b>. On the sign-in screen, choose a username and a password of at least eight characters. Select <b>Register</b>. Wait for approval.")}
+${step(2, "Administrator · Approve the request", "Sign in as admin. In <b>Accounts</b>, find the reviewer and select <b>Approve</b>. Use <b>Deactivate</b> to revoke access later.")}
 <div class="grid split" style="grid-template-columns:1fr 1fr"><div>
-${step(3, "Create the practice project", "In <b>Nuevo proyecto</b>, enter a name. Keep the default prediction workflow and <b>Asistida</b> mode. Select <b>Usar ejemplo</b> to load the sample.")}
-${step(4, "Check the preview", "Select <b>Vista previa</b>. Expect two notes, three valid mentions and one empty note. Select <b>Confirmar importación</b>.")}
-${step(5, "Assign the reviewer", "In <b>Proyectos</b>, expand <b>Asignaciones y auditoría</b>. Tick the approved username. The change saves automatically.")}
+${step(3, "Create the practice project", "In <b>New project</b>, enter a name. Keep the default prediction workflow and <b>Assisted</b> mode. Select <b>Use example</b> to load the sample.")}
+${step(4, "Check the preview", "Select <b>Preview</b>. Expect two notes, three valid mentions and one empty note. Select <b>Confirm import</b>.")}
+${step(5, "Assign the reviewer", "In <b>Projects</b>, expand <b>Assignments and audit</b>. Tick the approved username. The change saves automatically.")}
 </div>${pic("wizard", "Project form with the built-in synthetic example selected")}</div>
-<div class="box"><b>Other workflows</b><br>Choose <b>Anotar desde cero</b> with unannotated synthetic TXT files to start from scratch. For <b>Ciega</b> mode, assign two independent reviewers.</div>`,
+<div class="box"><b>Other workflows</b><br>Choose <b>Annotate from scratch</b> with unannotated synthetic TXT files to start from scratch. For <b>Blind</b> mode, assign two independent reviewers.</div>`,
 )}
 ${page(
   3,
@@ -75,31 +75,31 @@ ${page(
   `
 <figure>${pic("review", "Review workspace with the note queue, text and decision panel")}<figcaption>Left to right &nbsp; · &nbsp; Assigned notes, original text and the inspector for the selected mention.</figcaption></figure>
 <div class="grid" style="align-items:start"><div>
-${step(1, "Check each mention", "Select a highlight. In the inspector, check <b>Mención</b>, <b>Negación</b> and <b>Incertidumbre</b> separately. Use <b>Confirmar</b> for correct values or choose a replacement.")}
-${step(2, "Correct the text span", "Select text and choose <b>Ajustar límites</b> to resize a mention or <b>Añadir</b> to create one. Use <b>Deshacer</b> to undo a decision.")}</div><div>
-${step(3, "Submit the note", "Resolve pending fields. Select <b>Enviar revisión</b> and confirm. For an empty note, use <b>Revisado sin entidades</b>. Repeat for every note.")}
-${step(4, "Administrator · Adjudicate", "Open <b>Adjudicar</b> for each note. Review the submitted work, resolve any doubts and select <b>Fijar referencia</b>. This freezes the final version.")}</div></div>
-<div class="box flat"><b>Taking a break?</b> Decisions save automatically. Switching tabs or staying idle pauses the timer. Select <b>Reanudar</b> to continue.</div>`,
+${step(1, "Check each mention", "Select a highlight. Confirm or correct <b>Mention</b>, <b>Negation</b> and <b>Uncertainty</b> separately.")}
+${step(2, "Comment on a field", "Choose <b>Add comment</b> under that field. Write a note and select <b>Save comment</b> before moving on. Comments do not confirm a field.")}</div><div>
+${step(3, "Submit the note", "Select text to <b>Add</b> a mention or <b>Adjust boundaries</b>. Resolve pending fields, then select <b>Submit review</b> or <b>Reviewed without entities</b>.")}
+${step(4, "Administrator · Adjudicate", "Select <b>Adjudicate</b>. Expand each <b>Review</b> to read comments. Resolve doubts and select <b>Freeze reference</b> for each note.")}</div></div>
+<div class="box flat"><b>Taking a break?</b> Decisions save automatically. Comments need a separate save. Inactivity pauses the timer. Select <b>Resume</b> to continue.</div>`,
 )}
 ${page(
   4,
   "Export   /   Administrator",
   "Choose the right download",
-  "Return to Proyectos. Keep annotation files separate from the statistics intended for a paper. All downloads stay on the local computer.",
+  "Return to Projects. Keep annotation files separate from the statistics intended for a paper. All downloads stay on the local computer.",
   `
 <h2>1 &nbsp; Final annotations · internal use only</h2>
-<p>After every note has a frozen reference, expand <b>Exportar anotaciones</b>. Both formats contain the full text. Keep them inside the authorized environment.</p>
+<p>After every note has a frozen reference, expand <b>Export annotations</b>. Both formats include text and exclude reviewer comments. Keep both files internal.</p>
 <div style="margin:15px 0">${pic("exports", "Two internal annotation download buttons")}</div>
 <p><b>Parquet · ner_lab</b> saves one row per note, including empty notes. Choose this format to retain attribute scores, cues and source fields when available.</p>
 <p style="margin-top:10px"><b>BRAT · TXT + ANN</b> saves a ZIP with one text file and one annotation file per note. The archive includes a configuration and a name map. It omits scores, cues and review history.</p>
 <div class="split"><h2>2 &nbsp; Aggregate statistics · publication review</h2>
-<p>Open <b>Panel</b> and select <b>Estadísticas para publicación</b>. Confirm to save the JSON report. It contains aggregate metrics without note text, individual mentions, usernames or record IDs.</p></div>
+<p>Open <b>Dashboard</b> and select <b>Publication statistics</b>. Confirm to save the JSON report. It contains aggregate metrics without text, comments, mentions, usernames or record IDs.</p></div>
 <div style="margin:16px 0">${pic("stats", "Aggregate statistics download and local code key")}</div>
-<p>Use <b>Equivalencias locales</b> to interpret label and custom field codes. This key is excluded from the report. Use submitted reviews for effort and frozen references for model evaluation.</p>
+<p>Use <b>Local code key</b> to interpret label and custom field codes. This key is excluded from the report. Use submitted reviews for effort and frozen references for model evaluation.</p>
 <div class="box warn"><b>Before sharing any result</b><br>Small counts can reveal information. Review the aggregates locally and obtain institutional approval. This demo is for synthetic data only.</div>`,
 )}
 </html>`;
-mkdirSync("public", { recursive: true });
+
 const b = await chromium.launch();
 try {
   const p = await b.newPage();
@@ -117,12 +117,11 @@ try {
   console.log("Clearance before footers", gaps);
   if (gaps.some((g) => g < 0)) throw new Error("Page overflow");
   await p.pdf({
-    path: "public/DT4H-Guide.pdf",
+    path: "docs/DT4H-Guide.pdf",
     preferCSSPageSize: true,
     printBackground: true,
     tagged: true,
   });
-  copyFileSync("public/DT4H-Guide.pdf", "dist/DT4H-Guide.pdf");
 } finally {
   await b.close();
 }

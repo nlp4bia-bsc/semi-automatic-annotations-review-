@@ -1,5 +1,13 @@
 # DT4H Review Tool
 
+[English quick start (four-page PDF)](docs/DT4H-Guide.pdf) · Open this document separately. It is not served by the web app.
+
+English is the default interface language. Select **Castellano** in the top bar to switch to Spanish. The browser remembers this preference. Changing languages does not translate existing notes, labels or comments.
+
+To comment on a mention, negation, uncertainty or a custom field, expand **Add comment** under that field and press **Save comment** before navigating away. You can edit or delete the comment while the review is open. Comments do not confirm a field. Adjudicators can read them in the submitted reviews. They are kept in the private review and audit history and excluded from publication statistics, BRAT and final Parquet.
+
+La interfaz se abre en inglés. Elija **Castellano** en la barra superior para seguir las instrucciones en español. Use **Añadir comentario** y **Guardar comentario** en cada campo. La aplicación conserva el idioma en el navegador y los comentarios en las revisiones del servidor. El texto de los comentarios solo figura en las revisiones, las exportaciones privadas de capas y la auditoría. La guía se abre por separado desde el repositorio o el paquete local.
+
 Demo local para **datos exclusivamente sintéticos**. Funciona sin GPU, pesos, inferencia ni red tras instalar. No se autoriza el uso con datos reales. Flask sirve el frontend React + TypeScript compilado por Vite. SQLite guarda cuentas, asignaciones, sesiones, informes e historial. No hay CDN, telemetría remota ni envío de anotaciones.
 
 ## Inicio
@@ -121,7 +129,7 @@ Para publicar, fijar por adelantado el desenlace principal, criterios de inclusi
 
 ## Paquete local y guía en inglés
 
-Para la demo en Ubuntu 24.04 x86-64, descomprimir release/DT4H-Offline.zip en una carpeta privada y ejecutar `bash start.sh` dentro de DT4H. Dejar unos 2 GB libres. Requiere el Python 3.12 del sistema con venv. El paquete contiene el frontend compilado, dependencias locales con sumas de comprobación y DT4H-Guide.pdf. No contiene bases de datos ni cuentas existentes. El primer arranque prepara .local-env sin acceder a Internet. Los arranques posteriores reutilizan ese entorno. La guía también se abre desde «Guía PDF · EN».
+Para la demo en Ubuntu 24.04 x86-64, descomprimir release/DT4H-Offline.zip en una carpeta privada y ejecutar `bash start.sh` dentro de DT4H. Dejar unos 2 GB libres. Requiere el Python 3.12 del sistema con venv. El paquete contiene el frontend compilado, dependencias locales con sumas de comprobación y DT4H-Guide.pdf. No contiene bases de datos ni cuentas existentes. El primer arranque prepara .local-env sin acceder a Internet. Los arranques posteriores reutilizan ese entorno. La guía se distribuye como documento independiente, fuera del directorio web. No se sirve desde la aplicación.
 
 El asistente incluye «Usar ejemplo» para el flujo de predicción asistida. En Proyectos → Exportar anotaciones, el administrador puede recuperar el proyecto terminado cuando todas las notas, incluso las vacías, tienen referencia congelada. El Parquet final contiene el corpus ner_lab y conserva información original de las menciones. El ZIP BRAT contiene TXT UTF-8 sin normalizar, ANN con spans T y atributos A, annotation.conf y schema.json. Emplea nombres secuenciales, adapta etiquetas a identificadores ASCII y sustituye los tabuladores y saltos de línea por espacios solo en el texto de referencia de las líneas T. No incluye scores, señales, filas de procedencia ni el historial. No se ha comprobado con un servidor BRAT externo. Las opciones de capas sueltas y exportación parcial se mantienen en el submenú. Todos estos ficheros, incluido el historial, son para uso interno.
 

@@ -43,6 +43,8 @@ try {
     await p.waitForTimeout(150);
   }
   await p.goto(url);
+  assert.equal(await p.locator("html").getAttribute("lang"), "en");
+  await p.locator(".language").selectOption("es");
   await p.getByLabel("Usuario").fill("admin");
   await p.getByLabel("Contraseña", { exact: true }).fill("admin");
   await click("Entrar");

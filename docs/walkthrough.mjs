@@ -28,7 +28,9 @@ try {
   p.on("dialog", async (d) => {
     if (
       d.type() !== "confirm" &&
-      !["Actualizada", "Solicitud pendiente"].includes(d.message())
+      !["Password updated", "Your request is awaiting approval."].includes(
+        d.message(),
+      )
     )
       errors.push(d.message());
     await d.accept();
@@ -51,10 +53,10 @@ try {
     await p.locator(selector).screenshot({ path: dir + "/" + name + ".png" });
   };
   const login = async (name, pw, reg = false) => {
-    await p.getByLabel("Usuario", { exact: true }).fill(name);
-    await p.getByLabel("Contraseña", { exact: true }).fill(pw);
+    await p.getByLabel("Username", { exact: true }).fill(name);
+    await p.getByLabel("Password", { exact: true }).fill(pw);
     await wait(reg ? "register" : "login", () =>
-      click(reg ? "Registrarse" : "Entrar"),
+      click(reg ? "Register" : "Sign in"),
     );
   };
   for (let i = 0; i < 1200; i++) {
@@ -62,57 +64,86 @@ try {
     await p.waitForTimeout(150);
   }
   await p.goto(url);
-  const pdf = await p.request.get(url + "/DT4H-Guide.pdf");
-  assert.equal((await pdf.body()).subarray(0, 5).toString(), "%PDF-");
+  for (const path of [
+    "/DT4H-Guide.pdf",
+    "/docs/DT4H-Guide.pdf",
+    "/public/DT4H-Guide.pdf",
+  ])
+    assert.equal((await p.request.get(url + path)).status(), 404);
+  assert.equal(await p.locator('a[href*=".pdf"]').count(), 0);
+  assert.equal(await p.locator("html").getAttribute("lang"), "en");
   await shot("login", ".login");
   const pwd = randomUUID(),
     admin = randomUUID();
   await login("reviewer01", pwd, true);
   await login("admin", "admin");
-  await p.getByLabel("Actual", { exact: true }).fill("admin");
-  await p.getByLabel("Nueva", { exact: true }).fill(admin);
-  await wait("password", () => click("Actualizar"));
+  await p.getByLabel("Current", { exact: true }).fill("admin");
+  await p.getByLabel("New", { exact: true }).fill(admin);
+  await wait("password", () => click("Update"));
   await shot("accounts", ".home>div");
-  await wait("account", () => click("Aprobar"));
-  await click("Usar ejemplo");
-  await wait("preview", () => click("Vista previa"));
+  await wait("account", () => click("Approve"));
+  await click("Use example");
+  await wait("preview", () => click("Preview"));
   await shot("wizard", ".wizard");
-  await wait("create", () => click("Confirmar importación"));
-  await p.getByText("Asignaciones y auditoría", { exact: true }).click();
+  await wait("create", () => click("Confirm import"));
+  await p.getByText("Assignments and audit", { exact: true }).click();
   await wait("assign", () => p.locator("input[type=checkbox]").click());
   assert(await p.locator("input[type=checkbox]").isChecked());
   await shot("assign", ".projects");
-  await click("Salir · admin");
+  await click("Sign out · admin");
   await login("reviewer01", pwd);
   const project = () =>
-    p.getByRole("button", { name: /Proyecto sintético/ }).click();
+    p.getByRole("button", { name: /Synthetic project/ }).click();
   const open = (i) =>
     wait("open", () =>
-      p.getByRole("button", { name: new RegExp("Nota " + i) }).click(),
+      p.getByRole("button", { name: new RegExp("Note " + i) }).click(),
     );
   await project();
   await open(1);
+  const comments = ["Check this mention", "Negated by the preceding word"];
+  for (let i = 0; i < 2; i++) {
+    const block = p.locator(".comment").nth(i);
+    await block.locator("summary").click();
+    await block.locator("textarea").fill(comments[i]);
+    await wait("edit", () => click("Save comment"));
+  }
+  await p.reload();
+  await project();
+  await open(1);
+  await p.locator(".language").selectOption("es");
+  await p.getByText("Comentario · Negación", { exact: true }).click();
+  assert.equal(
+    await p.locator(".comment textarea").nth(1).inputValue(),
+    comments[1],
+  );
+  await p.locator(".language").selectOption("en");
+  await p.getByText("Comment · Negation", { exact: true }).click();
   await shot("review", ".workspace");
   await shot("fields", ".inspect fieldset section:nth-child(2)");
   for (let i = 1; i <= 3; i++) {
     await p
-      .getByRole("button", { name: new RegExp("^" + i + " · Síntoma") })
+      .getByRole("button", { name: new RegExp("^" + i + " · Symptom") })
       .click();
     for (let n = 0; n < 3; n++)
-      await wait("edit", () => btn("✓ Confirmar").nth(n).click());
+      await wait("edit", () => btn("✓ Confirm").nth(n).click());
   }
-  await wait("edit", () => click("Enviar revisión"));
+  await wait("edit", () => click("Submit review"));
   await open(2);
-  await wait("edit", () => click("Revisado sin entidades"));
-  await click("Salir · reviewer01");
+  await wait("edit", () => click("Reviewed without entities"));
+  await click("Sign out · reviewer01");
   await login("admin", admin);
   await project();
   for (let n = 0; n < 2; n++) {
-    await wait("open", () => btn("Adjudicar").first().click());
-    await wait("edit", () => click("Fijar referencia"));
+    await wait("open", () => btn("Adjudicate").first().click());
+    if (n === 0) {
+      await p.locator(".reader details").last().locator("summary").click();
+      for (const comment of comments)
+        await p.getByText(comment, { exact: true }).waitFor();
+    }
+    await wait("edit", () => click("Freeze reference"));
   }
-  await click("Proyectos");
-  await p.getByText("Exportar anotaciones", { exact: true }).click();
+  await click("Projects");
+  await p.getByText("Export annotations", { exact: true }).click();
   await shot("exports", ".sensitive");
   async function download(button, file) {
     const [d] = await Promise.all([p.waitForEvent("download"), click(button)]);
@@ -121,22 +152,25 @@ try {
   }
   await download("BRAT · TXT + ANN", "final.zip");
   await download("Parquet · ner_lab", "final.parquet");
-  await click("Panel");
+  await click("Dashboard");
   await shot("stats", ".exportbox");
-  await download("Estadísticas para publicación", "stats.json");
+  await download("Publication statistics", "stats.json");
   const data = readFileSync(dir + "/stats.json", "utf8");
   for (const marker of [
     "admin",
     "reviewer01",
-    "Proyecto sintético",
-    "Síntoma",
-    "fiebre",
-    "tos.",
+    "Synthetic project",
+    "Symptom",
+    "fever",
+    "cough.",
     "demo-1",
     "local_legend",
+    ...comments,
   ])
     assert(!data.includes(marker), marker);
   assert.equal(JSON.parse(data).evaluation.strict.tp, 3);
+  await p.getByLabel("Analysis group").selectOption("adjudication_draft");
+  await p.getByText("No observations in this group.").waitFor();
   assert.deepEqual(errors, []);
   console.log("Guide flow and three downloads OK");
 } finally {

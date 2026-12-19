@@ -23,12 +23,11 @@ with ZipFile(target, "w", compression=ZIP_DEFLATED) as z:
         z.write(name, "DT4H/" + name)
     for f in [
         Path("dist/index.html"),
-        Path("dist/DT4H-Guide.pdf"),
         *Path("dist/assets").glob("*.css"),
         *Path("dist/assets").glob("*.js"),
     ]:
         z.write(f, "DT4H/" + str(f))
-    z.write("public/DT4H-Guide.pdf", "DT4H/DT4H-Guide.pdf")
+    z.write("docs/DT4H-Guide.pdf", "DT4H/DT4H-Guide.pdf")
     for f in [wheels / "SHA256SUMS", *sorted(wheels.glob("*.whl"))]:
         z.write(f, "DT4H/wheels/" + f.name, compress_type=ZIP_STORED)
 with target.open("rb") as f:

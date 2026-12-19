@@ -5,7 +5,7 @@ import zipfile
 import pyarrow.parquet as pq
 from lab.core.spans import spans_from_corpus
 
-from test_hardening import local, H, preview
+from test_hardening import H, preview
 from test_review import C
 
 
@@ -27,6 +27,16 @@ def test_local_exports_and_publication(local, tmp_path):
     w = post("open", **x)
     m = w["items"][0]
     sid = w["sid"]
+    w = post(
+        "edit",
+        **x,
+        sid=sid,
+        v=0,
+        id=m["id"],
+        field="negation",
+        action="comment",
+        comment="private-reviewer",
+    )
     for k, v in [
         ("mention", None),
         ("negation", "yes"),
@@ -46,13 +56,32 @@ def test_local_exports_and_publication(local, tmp_path):
         )
     post("edit", **x, sid=sid, v=w["v"], action="submit")
     w = post("open", **x, judge=True)
-    post("edit", **x, sid=w["sid"], judge=True, action="submit", v=0)
+    assert w["others"][0][0]["comments"]["negation"] == "private-reviewer"
+    assert "comments" not in w["items"][0]
+    post(
+        "edit",
+        **x,
+        sid=w["sid"],
+        judge=True,
+        v=0,
+        id=m["id"],
+        field="mention",
+        action="comment",
+        comment="private-judge",
+    )
+    post("edit", **x, sid=w["sid"], judge=True, action="submit", v=1)
     z = zipfile.ZipFile(io.BytesIO(client.post("/api/brat", headers=H, json=p).data))
+    assert all(
+        b"private-judge" not in z.read(n) and b"private-reviewer" not in z.read(n)
+        for n in z.namelist()
+    )
     assert z.read("note_000001.txt").decode() == "á🙂\r\ntos tos"
     assert "T1\tX 4 7\ttos" in z.read("note_000001.ann").decode()
     assert "private_field T1 private_value" in z.read("note_000001.ann").decode()
     path = tmp_path / "test.parquet"
     path.write_bytes(client.post("/api/final", headers=H, json=p).data)
+    assert "private-judge" not in str(pq.read_table(path).to_pylist())
+    assert "private-reviewer" not in str(pq.read_table(path).to_pylist())
     assert spans_from_corpus(path).iloc[0].start_span == 4
     assert (
         json.loads(pq.read_table(path)["entities_json"][0].as_py())[0]["private_field"]

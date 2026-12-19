@@ -5,7 +5,6 @@ import io
 import json
 import sqlite3
 from pathlib import Path
-import pytest
 import storage
 from app import create_app
 from metrics import score
@@ -13,22 +12,6 @@ from study import interval
 from test_review import C, TSV, T, m
 
 H = {"X-Review": "local"}
-
-
-@pytest.fixture
-def local(tmp_path):
-    path = tmp_path / "tool.sqlite"
-    app = create_app(path, True)
-    app.testing = True
-    client = app.test_client()
-
-    def post(op, expected=200, **x):
-        r = client.post("/api/" + op, headers=H, json=x)
-        assert r.status_code == expected, (op, r.data[:200])
-        return r.json if r.is_json else None
-
-    post("login", name="admin", password="admin")
-    return client, post, path
 
 
 def preview(client, config=C):
@@ -231,3 +214,32 @@ def test_agreement_interval():
     assert interval([(2, 4), (1, 2)]) == dict(
         low=0.5, high=0.5, documents=2, valid=1000
     )
+
+
+def test_comment_fields_and_undo(local):
+    client, post, _ = local
+    p, x = work(local)
+    for path in ("/DT4H-Guide.pdf", "/docs/DT4H-Guide.pdf", "/public/DT4H-Guide.pdf"):
+        assert client.get(path).status_code == 404
+
+    def write(v, field, value, status=200):
+        return post(
+            "edit", status, **x, action="comment", field=field, comment=value, v=v
+        )
+
+    original = post("export", **p)["documents"][0]["original"]
+    write(0, "mention", "First")
+    write(0, "negation", "Stale", 400)
+    write(1, "negation", "Too long" * 300, 400)
+    write(1, "unknown", "test", 400)
+    write(1, "negation", "Second")
+    w = write(2, "mention", "Edited")
+    assert w["items"][0]["comments"] == {"mention": "Edited", "negation": "Second"}
+    assert w["items"][0]["state"] == {}
+    w = write(3, "negation", "")
+    assert w["items"][0]["comments"] == {"mention": "Edited"}
+    w = post("edit", **x, v=4, action="undo")
+    assert w["items"][0]["comments"]["negation"] == "Second"
+    doc = post("export", **p)["documents"][0]
+    assert doc["original"] == original
+    assert post("report", **p)["net"]["modified"] == 0

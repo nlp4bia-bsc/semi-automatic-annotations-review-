@@ -77,29 +77,42 @@ try {
     admin = randomUUID();
   await login("reviewer01", pwd, true);
   await login("admin", "admin");
+  await p.locator(".wizard").waitFor();
+  assert.equal(
+    await p.locator(".projects, .wizard select, .wizard details").count(),
+    0,
+  );
+  await click("My account");
   await p.getByLabel("Current", { exact: true }).fill("admin");
   await p.getByLabel("New", { exact: true }).fill(admin);
   await wait("password", () => click("Update"));
   await shot("accounts", ".home>div");
   await wait("account", () => click("Approve"));
+  await click("Projects");
   await click("Use example");
   await wait("preview", () => click("Preview"));
   await shot("wizard", ".wizard");
   await wait("create", () => click("Confirm import"));
-  await p.getByText("Assignments and audit", { exact: true }).click();
-  await wait("assign", () => p.locator("input[type=checkbox]").click());
-  assert(await p.locator("input[type=checkbox]").isChecked());
+  assert.equal(await p.getByText("Blind · two reviewers").count(), 0);
+  await p.getByText("Share project", { exact: true }).click();
+  await p.locator(".sharing input").fill("reviewer01");
+  await wait("assign", () => click("Share"));
+  await btn("Revoke access").waitFor();
   await shot("assign", ".projects");
-  await click("Sign out · admin");
+  await wait("logout", () => click("Sign out · admin"));
   await login("reviewer01", pwd);
   const project = () =>
     p.getByRole("button", { name: /Synthetic project/ }).click();
-  const open = (i) =>
-    wait("open", () =>
-      p.getByRole("button", { name: new RegExp("Note " + i) }).click(),
-    );
-  await project();
-  await open(1);
+  await wait("open", project);
+  const guest = p.locator(".comment").first();
+  await guest.locator("summary").click();
+  await guest.locator("textarea").fill("Guest only");
+  await wait("edit", () => click("Save comment"));
+  await wait("home", () => click("Projects"));
+  await wait("logout", () => click("Sign out · reviewer01"));
+  await login("admin", admin);
+  await wait("open", project);
+  assert.equal(await guest.locator("textarea").inputValue(), "");
   const comments = ["Check this mention", "Negated by the preceding word"];
   for (let i = 0; i < 2; i++) {
     const block = p.locator(".comment").nth(i);
@@ -108,8 +121,7 @@ try {
     await wait("edit", () => click("Save comment"));
   }
   await p.reload();
-  await project();
-  await open(1);
+  await wait("open", project);
   await p.locator(".language").selectOption("es");
   await p.getByText("Comentario · Negación", { exact: true }).click();
   assert.equal(
@@ -128,13 +140,14 @@ try {
       await wait("edit", () => btn("✓ Confirm").nth(n).click());
   }
   await wait("edit", () => click("Submit review"));
-  await open(2);
+  await wait("home", () => click("Projects"));
+  await wait("open", project);
+  await btn("Reviewed without entities").waitFor();
   await wait("edit", () => click("Reviewed without entities"));
-  await click("Sign out · reviewer01");
-  await login("admin", admin);
+  await click("Projects");
   await project();
   for (let n = 0; n < 2; n++) {
-    await wait("open", () => btn("Adjudicate").first().click());
+    await wait("open", () => btn("Review my submission").first().click());
     if (n === 0) {
       await p.locator(".reader details").last().locator("summary").click();
       for (const comment of comments)

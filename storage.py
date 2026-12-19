@@ -86,7 +86,11 @@ def insert(db, pid, docs):
 
 
 def save(db, d):
-    work = {k: d[k] for k in ("reviews", "audit", "events", "gold") if k in d}
+    work = {
+        k: d[k]
+        for k in ("reviews", "audit", "events", "gold", "archived_gold")
+        if k in d
+    }
     db.execute("UPDATE notes SET work=? WHERE id=?", (encode(work), d["id"]))
     entries = list(d["reviews"].items())
     if "gold" in d:
@@ -130,10 +134,40 @@ def project_docs(db, pid, history):
         yield d
 
 
-def queue(db, pid, user, admin, blind):
+def isolate_reference(d, user):
+    """Keep earlier shared adjudications intact but never expose a peer's seed."""
+    gold = d.get("gold")
+    if not gold:
+        return
+    if gold.get("owner") == user:
+        return
+    if "owner" not in gold and set(d["reviews"]) == {user}:
+        gold["owner"] = user
+        return
+    d["archived_gold"] = d.pop("gold")
+
+
+def personal_docs(db, pid, user, history):
+    for d in project_docs(db, pid, history):
+        isolate_reference(d, user)
+        d["reviews"] = {user: d["reviews"][user]} if user in d["reviews"] else {}
+        d["sessions"] = [s for s in d["sessions"] if s["user"] == user]
+        for k in ("audit", "events"):
+            d[k] = [
+                e
+                for e in d[k]
+                if e["actor"] == user
+                and not (
+                    e.get("judge") and "archived_gold" in d and not e.get("personal")
+                )
+            ]
+        d.pop("archived_gold", None)
+        yield d
+
+
+def queue(db, pid, user, owner):
     rows = db.execute(
-        """SELECT n.id, p.done, g.done frozen,
- (SELECT count(*) FROM progress WHERE doc=n.id AND reviewer!='gold' AND done=1) completed
+        """SELECT n.id, p.done, g.done frozen
  FROM notes n LEFT JOIN progress p ON p.doc=n.id AND p.reviewer=?
  LEFT JOIN progress g ON g.doc=n.id AND g.reviewer='gold'
  WHERE n.pid=? ORDER BY n.ord""",
@@ -147,8 +181,8 @@ def queue(db, pid, user, admin, blind):
             else "Enviado"
             if r["done"]
             else "Borrador",
-            ready=bool(admin and r["completed"] >= (2 if blind else 1)),
-            frozen=bool(admin and r["frozen"]),
+            ready=bool(owner and r["done"]),
+            frozen=bool(owner and r["done"] and r["frozen"]),
         )
         for r in rows
     ]
@@ -203,11 +237,11 @@ def tick(db, s, now, idle, kind=None, age=None):
     return kind is None
 
 
-def stop(db, user, now):
+def stop(db, user, now, only=None):
     s = db.execute(
         """SELECT c.*,p.body FROM clocks c JOIN notes n ON n.id=c.doc
- JOIN projects p ON p.id=n.pid WHERE c.user=? AND live=1""",
-        (user,),
+ JOIN projects p ON p.id=n.pid WHERE c.user=? AND live=1 AND (? IS NULL OR n.pid=?)""",
+        (user, only, only),
     ).fetchone()
     if s:
         tick(db, s, now, json.loads(s["body"])["config"]["idle"], "pause")

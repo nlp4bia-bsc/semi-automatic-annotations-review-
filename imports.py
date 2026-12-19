@@ -47,8 +47,22 @@ def val(x):
     }.get(str(x).lower(), str(x))
 
 
+def add_label(labels, value):
+    check(
+        isinstance(value, str)
+        and 0 < len(value) <= 96
+        and value.strip() == value
+        and value.isprintable(),
+        "Etiqueta inválida",
+    )
+    if value not in labels:
+        check(len(labels) < 128, "Máximo de 128 etiquetas")
+        labels.append(value)
+
+
 def parse(files, c):
-    labels = c["labels"]
+    infer = "labels" not in c
+    labels = c.setdefault("labels", [])
     check(
         isinstance(labels, list)
         and len(labels) <= 128
@@ -66,7 +80,7 @@ def parse(files, c):
     )
     check(
         c["name"].strip()
-        and labels
+        and (infer or labels)
         and all(isinstance(x, str) and x.strip() for x in labels)
         and len(set(labels)) == len(labels),
         "Nombre y etiquetas únicas obligatorios",
@@ -383,6 +397,8 @@ def parse(files, c):
                 ),
                 "Puntuación inválida",
             )
+            if infer:
+                add_label(labels, m["label"])
             validate(m, t, c)
             key = (d["id"], a, b, r[l])
             if key in seen:
@@ -404,7 +420,9 @@ def parse(files, c):
         errors.append("La tabla de spans necesita TXT o corpus asociado")
     if not docs:
         errors.append("Faltan documentos con texto")
-    if rows and c["role"] == "prediction":
+    if infer and not rows:
+        c["role"] = "scratch"
+    if rows and c["role"] == "prediction" and not infer:
         warnings.append(
             "Se conservarán las predicciones. Compruebe la versión del modelo antes de confirmar."
         )

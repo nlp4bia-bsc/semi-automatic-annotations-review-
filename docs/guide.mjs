@@ -48,7 +48,7 @@ ${step(1, "Extract the ZIP", "Unzip <code>DT4H-Offline.zip</code> into a private
 ${step(2, "Run one command", '<pre>bash start.sh</pre>The first launch prepares the included dependencies offline. Leave the terminal open. When the server is ready, open <a href="http://127.0.0.1:5050">http://127.0.0.1:5050</a> in your browser.')}
 <div class="grid split" style="grid-template-columns:1fr 274px"><div>
 ${step(3, "Sign in as administrator", "On a new installation, enter <code>admin</code> in both <b>Username</b> and <b>Password</b>. Select <b>Sign in</b>. English is the default. Choose <b>Castellano</b> in the top bar to switch to Spanish.")}
-${step(4, "Change the password", "Under <b>Change password</b>, enter the current password in <b>Current</b> and a unique password of at least eight characters in <b>New</b>. Select <b>Update</b>.")}</div>
+${step(4, "Change the password", "In <b>My account → Change password</b>, enter the current password in <b>Current</b> and a unique password of at least eight characters in <b>New</b>. Select <b>Update</b>.")}</div>
 ${pic("login", "English sign-in and registration form")}</div>
 <div class="box"><b>Stop and restart</b><br>Press <code>Ctrl+C</code> in the terminal to stop. Run the same command in the same folder to return to your accounts and projects. Keep <code>demo.sqlite</code> private.</div>`,
 )}
@@ -56,36 +56,36 @@ ${page(
   2,
   "Access   /   Reviewer and administrator",
   "Set up accounts and a project",
-  "Use separate accounts on the same computer. The administrator approves a new account and then grants access to each project.",
+  "As admin, start at step 3 to work alone. New projects are private. Steps 1, 2 and 5 are optional if you want to share.",
   `
 ${step(1, "Reviewer · Request an account", "Sign out with <b>Sign out</b>. On the sign-in screen, choose a username and a password of at least eight characters. Select <b>Register</b>. Wait for approval.")}
-${step(2, "Administrator · Approve the request", "Sign in as admin. In <b>Accounts</b>, find the reviewer and select <b>Approve</b>. Use <b>Deactivate</b> to revoke access later.")}
+${step(2, "Administrator · Approve the request", "Sign in as admin. In <b>My account → Accounts</b>, find the reviewer and select <b>Approve</b>. Use <b>Deactivate</b> to revoke access later.")}
 <div class="grid split" style="grid-template-columns:1fr 1fr"><div>
-${step(3, "Create the practice project", "In <b>New project</b>, enter a name. Keep the default prediction workflow and <b>Assisted</b> mode. Select <b>Use example</b> to load the sample.")}
+${step(3, "Create the practice project", "In <b>New project</b>, enter a name. Select <b>Use example</b> or choose your synthetic files.")}
 ${step(4, "Check the preview", "Select <b>Preview</b>. Expect two notes, three valid mentions and one empty note. Select <b>Confirm import</b>.")}
-${step(5, "Assign the reviewer", "In <b>Projects</b>, expand <b>Assignments and audit</b>. Tick the approved username. The change saves automatically.")}
+${step(5, "Share by username", "Open <b>Share project</b>, enter the approved username and select <b>Share</b>. Use <b>Revoke access</b> to stop sharing.")}
 </div>${pic("wizard", "Project form with the built-in synthetic example selected")}</div>
-<div class="box"><b>Other workflows</b><br>Choose <b>Annotate from scratch</b> with unannotated synthetic TXT files to start from scratch. For <b>Blind</b> mode, assign two independent reviewers.</div>`,
+<div class="box"><b>What is shared?</b><br>Original notes, imported predictions and label names are shared. Edits, comments and progress stay private to each account.</div>`,
 )}
 ${page(
   3,
   "Review   /   Clinical team",
   "Review and close each note",
-  "Sign in as the assigned reviewer. Open the project and choose a note in the left column. The activity timer starts when the note opens.",
+  "Open a project to resume a draft or start the next pending note. The timer starts when the note opens. Use the queue to switch notes.",
   `
 <figure>${pic("review", "Review workspace with the note queue, text and decision panel")}<figcaption>Left to right &nbsp; · &nbsp; Assigned notes, original text and the inspector for the selected mention.</figcaption></figure>
 <div class="grid" style="align-items:start"><div>
 ${step(1, "Check each mention", "Select a highlight. Confirm or correct <b>Mention</b>, <b>Negation</b> and <b>Uncertainty</b> separately.")}
 ${step(2, "Comment on a field", "Choose <b>Add comment</b> under that field. Write a note and select <b>Save comment</b> before moving on. Comments do not confirm a field.")}</div><div>
-${step(3, "Submit the note", "Select text to <b>Add</b> a mention or <b>Adjust boundaries</b>. Resolve pending fields, then select <b>Submit review</b> or <b>Reviewed without entities</b>.")}
-${step(4, "Administrator · Adjudicate", "Select <b>Adjudicate</b>. Expand each <b>Review</b> to read comments. Resolve doubts and select <b>Freeze reference</b> for each note.")}</div></div>
+${step(3, "Submit the note", "Select text and a label, then <b>Add</b>. Choose <b>+ Other…</b> to create a shared label. Finish with <b>Submit review</b> or <b>Reviewed without entities</b>.")}
+${step(4, "Owner · Final check", "Choose <b>Review my submission</b>, resolve doubts and select <b>Freeze reference</b>. Guests finish at step 3.")}</div></div>
 <div class="box flat"><b>Taking a break?</b> Decisions save automatically. Comments need a separate save. Inactivity pauses the timer. Select <b>Resume</b> to continue.</div>`,
 )}
 ${page(
   4,
   "Export   /   Administrator",
   "Choose the right download",
-  "Return to Projects. Keep annotation files separate from the statistics intended for a paper. All downloads stay on the local computer.",
+  "Only the owner can download files. Final annotations and statistics reflect the owner’s own review. All downloads stay local.",
   `
 <h2>1 &nbsp; Final annotations · internal use only</h2>
 <p>After every note has a frozen reference, expand <b>Export annotations</b>. Both formats include text and exclude reviewer comments. Keep both files internal.</p>

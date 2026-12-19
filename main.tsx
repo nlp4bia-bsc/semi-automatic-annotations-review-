@@ -100,7 +100,7 @@ const label = (k: string) => {
     uncertainty: tr("Uncertainty", "Incertidumbre"),
     confirmed: tr("✓ Confirmed", "✓ Confirmado"),
     corrected: tr("✎ Corrected", "✎ Corregido"),
-    doubt: tr("? Needs adjudication", "? Adjudicar"),
+    doubt: tr("? Needs review", "? Revisar"),
     pending: tr("○ Pending", "○ Pendiente"),
     yes: tr("Yes", "Sí"),
     no: "No",
@@ -114,58 +114,8 @@ function Wizard({ reload }) {
   const [saving, busy] = state(false);
   const files = useRef<HTMLInputElement>();
   const defaultName = tr("Synthetic project", "Proyecto sintético");
-  const defaultLabels = tr(
-    "Diagnosis, Symptom, Procedure, Medication",
-    "Diagnóstico, Síntoma, Procedimiento, Medicamento",
-  );
-  const [config, update] = state({
-    name: defaultName,
-    role: "prediction",
-    mode: "assisted",
-    labels: defaultLabels,
-    attrs: "{}",
-    map: "{}",
-    columns: "[]",
-    links: "{}",
-    model: "demo-1",
-    schema: "v1",
-    cuts: "[0.5,0.75,0.9]",
-    idle: "60",
-    applies: "{}",
-  });
-  const previous = useRef({ name: defaultName, labels: defaultLabels });
-  useEffect(() => {
-    const old = previous.current;
-    previous.current = { name: defaultName, labels: defaultLabels };
-    update((x) => ({
-      ...x,
-      name: x.name === old.name ? defaultName : x.name,
-      labels: x.labels === old.labels ? defaultLabels : x.labels,
-    }));
-    set(null);
-  }, [defaultName, defaultLabels]);
-  const field = (k, t, options = null) => (
-    <label>
-      {t}
-      {options ? (
-        <select
-          value={config[k]}
-          onChange={(e) => update({ ...config, [k]: e.target.value })}
-        >
-          {Object.entries(options).map(([v, n]) => (
-            <option key={v} value={v}>
-              {String(n)}
-            </option>
-          ))}
-        </select>
-      ) : (
-        <input
-          value={config[k]}
-          onChange={(e) => update({ ...config, [k]: e.target.value })}
-        />
-      )}
-    </label>
-  );
+  const [name, rename] = state("");
+  useEffect(() => set(null), [defaultName]);
   return (
     <form
       className="card wizard"
@@ -192,32 +142,19 @@ function Wizard({ reload }) {
         }
         busy(true);
         try {
-          const c: any = {
-            ...config,
-            labels: config.labels.split(",").map((x) => x.trim()),
-          };
-          for (const k of [
-            "attrs",
-            "map",
-            "columns",
-            "links",
-            "cuts",
-            "idle",
-            "applies",
-          ])
-            c[k] = JSON.parse(config[k]);
-          c.attrs = {
-            negation: ["yes", "no"],
-            uncertainty: ["yes", "no"],
-            ...c.attrs,
-          };
-          f.set("config", JSON.stringify(c));
+          f.set(
+            "config",
+            JSON.stringify({
+              name: name.trim() || (example ? defaultName : ""),
+            }),
+          );
           if (!preview) return set(await api("preview", f));
           f.delete("files");
           f.set("confirm", preview.digest);
           set(null);
           await api("create", f);
           form.reset();
+          rename("");
           demo(false);
           await reload();
           document
@@ -228,79 +165,23 @@ function Wizard({ reload }) {
         }
       }}
     >
-      <div className="eyebrow">{tr("Administration", "Administración")}</div>
+      <div className="eyebrow">
+        {tr("Private by default", "Privado por defecto")}
+      </div>
       <h2>{tr("New project", "Nuevo proyecto")}</h2>
-      {field("name", tr("Name", "Nombre"))}
-      {field("role", tr("Workflow and source", "Flujo y origen"), {
-        prediction: tr(
-          "Review imported annotations · predictions",
-          "Revisar anotaciones importadas · predicción",
-        ),
-        draft: tr(
-          "Review imported annotations · draft",
-          "Revisar anotaciones importadas · borrador",
-        ),
-        reference: tr(
-          "Review imported annotations · imported reference",
-          "Revisar anotaciones importadas · referencia importada",
-        ),
-        scratch: tr("Annotate from scratch", "Anotar desde cero"),
-      })}
-      {field("mode", tr("Mode", "Modalidad"), {
-        assisted: tr("Assisted", "Asistida"),
-        blind: tr("Blind · two reviewers", "Ciega · dos revisores"),
-      })}
-      {field(
-        "labels",
-        tr("Comma-separated labels", "Etiquetas separadas por coma"),
-      )}
-      <details>
-        <summary>
-          {tr(
-            "Schema, attributes and file matching",
-            "Esquema, atributos y asociaciones",
-          )}
-        </summary>
-        {field(
-          "attrs",
-          tr(
-            'Additional attributes · {"course":["acute","chronic"]}',
-            'Además de negación e incertidumbre · {"curso":["agudo","crónico"]}',
-          ),
-        )}
-        {field(
-          "map",
-          tr(
-            'Original fields · {"status":"course"}',
-            'Campos originales · {"estado":"curso"}',
-          ),
-        )}
-        {field(
-          "columns",
-          tr(
-            'Parquet without entities · ["id","note"]',
-            'Parquet sin entidades · ["id","nota"]',
-          ),
-        )}
-        {field(
-          "links",
-          tr(
-            'CDM and TXT · {"a.json:1":"a.txt"}',
-            'CDM y TXT · {"a.json:1":"a.txt"}',
-          ),
-        )}
-        {field("model", tr("Model version", "Versión del modelo"))}
-        {field("schema", tr("Schema version", "Versión de esquema"))}
-        {field("cuts", tr("Confidence thresholds", "Cortes de confianza"))}
-        {field(
-          "applies",
-          tr(
-            'Limit to selected labels · {"course":["Diagnosis"]}',
-            'Aplicar solo a ciertas etiquetas · {"curso":["Diagnóstico"]}',
-          ),
-        )}
-        {field("idle", tr("Pause after seconds", "Pausa tras segundos"))}
-      </details>
+      <label>
+        {tr("Project name", "Nombre del proyecto")}
+        <input
+          maxLength={160}
+          required={!example}
+          pattern=".*\S.*"
+          value={name}
+          placeholder={
+            example ? defaultName : tr("Enter a name", "Escribe un nombre")
+          }
+          onChange={(e) => rename(e.target.value)}
+        />
+      </label>
       <div className="upload">
         <label>
           {tr(
@@ -339,6 +220,14 @@ function Wizard({ reload }) {
             {preview.valid} {tr("valid annotations ·", "válidas ·")}{" "}
             {preview.empty} {tr("without annotations", "sin anotaciones")}
           </p>
+          {!!preview.valid && (
+            <small>
+              {tr(
+                "Imported annotations will be treated as predictions.",
+                "Las anotaciones importadas se tratarán como predicciones.",
+              )}
+            </small>
+          )}
           {preview.warnings.map((x) => (
             <p key={x}>
               {tr("Warning ·", "Aviso ·")} {message(x)}
@@ -693,10 +582,17 @@ function Report({ report, projectId }) {
     <article className="card">
       <h2>
         {stats.mode === "blind"
-          ? tr("Adjudicated blind reference", "Referencia ciega adjudicada")
-          : tr("Assisted review", "Revisión asistida")}
+          ? tr(
+              "My review · hidden predictions",
+              "Mi revisión · predicciones ocultas",
+            )
+          : tr("My review", "Mi revisión")}
       </h2>
       <p>
+        {tr(
+          "Only your own work is included.",
+          "Solo se incluye su propio trabajo.",
+        )}{" "}
         {stats.documents} {tr("documents ·", "documentos ·")}{" "}
         {stats.pending_documents} {tr("not submitted ·", "sin envío ·")}{" "}
         {stats.frozen} {tr("adjudicated ·", "adjudicados ·")}{" "}
@@ -745,11 +641,6 @@ function Report({ report, projectId }) {
         </details>
       </div>
       <Scores s={evaluation} />
-      <h3>
-        {tr("Reviewer agreement ·", "Acuerdo entre revisores ·")}{" "}
-        {stats.agreement_docs} {tr("documents", "documentos")}
-      </h3>
-      <Scores s={agreement} />
       <StudyPanel study={stats.study} agreement={agreement} />
       <h3>
         {tr(
@@ -841,9 +732,79 @@ function Report({ report, projectId }) {
     </article>
   );
 }
+function Sharing({ project, reload }) {
+  const [username, setUsername] = state("");
+  const [busy, setBusy] = state(false);
+  const [notice, setNotice] = state("");
+  async function access(name: string, allow: boolean) {
+    if (busy) return;
+    setBusy(true);
+    setNotice("");
+    try {
+      await api("assign", { pid: project.id, username: name.trim(), allow });
+      await reload();
+      setUsername("");
+      setNotice(
+        allow
+          ? tr("Access granted.", "Acceso concedido.")
+          : tr("Access revoked.", "Acceso revocado."),
+      );
+    } catch (error) {
+      setNotice(error.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <details className="sharing">
+      <summary>{tr("Share project", "Compartir proyecto")}</summary>
+      <p>
+        {tr(
+          "Share the original notes and imported annotations with an approved user. Your edits, comments and progress stay private.",
+          "Comparta las notas originales y las anotaciones importadas con un usuario aprobado. Sus cambios, comentarios y progreso son privados.",
+        )}
+      </p>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          access(username, true);
+        }}
+      >
+        <label>
+          {tr("Username", "Usuario")}
+          <input
+            autoComplete="off"
+            maxLength={48}
+            required
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+          />
+        </label>
+        <button
+          className="primary"
+          disabled={
+            busy || !username.trim() || project.users.includes(username.trim())
+          }
+        >
+          {tr("Share", "Compartir")}
+        </button>
+      </form>
+      <small role="status">{notice}</small>
+      {project.users.map((name) => (
+        <div key={name}>
+          <b>{name}</b>{" "}
+          <button disabled={busy} onClick={() => access(name, false)}>
+            {tr("Revoke access", "Revocar acceso")}
+          </button>
+        </div>
+      ))}
+    </details>
+  );
+}
 function App() {
   const [lang, changeLang] = state(language());
   const [me, set] = state<any>();
+  const [account, profile] = state(false);
   const [pid, open] = state("");
   const [report, show] = state<any>();
   const [auth, change] = state({ name: "", password: "" });
@@ -876,7 +837,9 @@ function App() {
         {me && (
           <>
             <button
+              aria-pressed={!account && !pid && !report}
               onClick={() => {
+                profile(false);
                 open("");
                 show(null);
                 reload();
@@ -885,9 +848,21 @@ function App() {
               {tr("Projects", "Proyectos")}
             </button>
             <button
+              aria-pressed={account}
+              onClick={() => {
+                open("");
+                show(null);
+                profile(true);
+                reload();
+              }}
+            >
+              {tr("My account", "Mi cuenta")}
+            </button>
+            <button
               onClick={async () => {
                 await api("logout");
                 set(null);
+                profile(false);
                 open("");
                 show(null);
               }}
@@ -989,245 +964,273 @@ function App() {
       ) : report ? (
         <Report report={report.data} projectId={report.pid} />
       ) : (
-        <main className="home">
-          <div>
-            <section className="card projects">
-              <div className="eyebrow">
-                {me.admin
-                  ? tr("Administration", "Administración")
-                  : tr("Clinical review", "Revisión clínica")}{" "}
-                · {me.name}
-              </div>
-              <h2>
-                {tr("Projects", "Proyectos")}{" "}
-                <span className="count">{me.projects.length}</span>
-              </h2>
-              {!me.projects.length && (
-                <p>
-                  {tr("No projects assigned.", "No hay proyectos asignados.")}{" "}
+        <main
+          className={
+            "home " +
+            (account
+              ? "account"
+              : !me.projects.length || !me.admin
+                ? "solo"
+                : "combined")
+          }
+        >
+          {!account && (!me.admin || me.projects.length > 0) && (
+            <div>
+              <section className="card projects">
+                <div className="eyebrow">
                   {me.admin
-                    ? tr(
-                        "Create one with the built-in example.",
-                        "Cree uno con el ejemplo incluido.",
-                      )
-                    : tr(
-                        "Ask the administrator for access.",
-                        "Solicite acceso al administrador.",
-                      )}
-                </p>
-              )}
-              {me.projects.map((p) => (
-                <article key={p.id}>
-                  <button className="primary" onClick={() => open(p.id)}>
-                    {p.name} →
-                  </button>{" "}
-                  <span className="badge">
-                    {p.mode === "blind"
-                      ? tr("Blind", "Ciego")
-                      : tr("Assisted", "Asistido")}
-                  </span>
-                  {me.admin && (
-                    <>
-                      <button
-                        onClick={async () =>
-                          show({
-                            pid: p.id,
-                            data: await api("report", { pid: p.id }),
-                          })
-                        }
-                      >
-                        {tr("Dashboard", "Panel")}
-                      </button>
-                      <details>
-                        <summary>
-                          {tr("Export annotations", "Exportar anotaciones")}
-                        </summary>
-                        <div className="sensitive">
-                          <b>
-                            {tr(
-                              "Internal use · contains text",
-                              "Uso interno · contiene texto",
-                            )}
-                          </b>
-                          <p>
-                            {tr(
-                              "Adjudicate all notes to download the final project. Keep these files in the authorized environment.",
-                              "Adjudique todas las notas para descargar el proyecto final. Conserve estos archivos dentro del entorno autorizado.",
-                            )}
-                          </p>
-                          {["final", "brat"].map((op) => (
-                            <button
-                              key={op}
-                              onClick={async () => {
-                                if (
-                                  confirm(
-                                    tr(
-                                      "Contains text and annotations. Internal use only. The final reference excludes the review history.",
-                                      "Contiene texto y anotaciones. Solo para uso interno. Se exporta la referencia final sin historial.",
-                                    ) +
-                                      (op === "brat"
-                                        ? " " +
-                                          tr(
-                                            "BRAT omits scores, cues and source data. See schema.json for the original names.",
-                                            "BRAT omite puntuaciones, señales y datos de origen. Consulte schema.json para los nombres originales.",
-                                          )
-                                        : ""),
+                    ? tr("Administration", "Administración")
+                    : tr("Clinical review", "Revisión clínica")}{" "}
+                  · {me.name}
+                </div>
+                <h2>
+                  {tr("Projects", "Proyectos")}{" "}
+                  <span className="count">{me.projects.length}</span>
+                </h2>
+                {!me.projects.length && (
+                  <p>
+                    {tr("No projects assigned.", "No hay proyectos asignados.")}{" "}
+                    {me.admin
+                      ? tr(
+                          "Create one with the built-in example.",
+                          "Cree uno con el ejemplo incluido.",
+                        )
+                      : tr(
+                          "Ask the administrator for access.",
+                          "Solicite acceso al administrador.",
+                        )}
+                  </p>
+                )}
+                {me.projects.map((p) => (
+                  <article key={p.id}>
+                    <div className="progressRow">
+                      <strong>{p.name}</strong>
+                      <span>
+                        {p.submitted} / {p.total} {tr("submitted", "enviadas")}
+                      </span>
+                    </div>
+                    <progress
+                      aria-label={p.name}
+                      max={p.total}
+                      value={p.submitted}
+                    />
+                    <button
+                      className="primary"
+                      aria-label={
+                        (p.submitted === p.total
+                          ? tr("Open", "Abrir")
+                          : tr("Continue", "Continuar")) +
+                        " · " +
+                        p.name
+                      }
+                      onClick={() => open(p.id)}
+                    >
+                      {p.submitted === p.total
+                        ? tr("Open", "Abrir")
+                        : p.submitted
+                          ? tr("Continue", "Continuar")
+                          : tr("Open project", "Abrir proyecto")}{" "}
+                      →
+                    </button>{" "}
+                    <span className="badge">
+                      {!p.owner
+                        ? tr("Shared with me", "Compartido conmigo")
+                        : p.users.length
+                          ? tr("Shared", "Compartido")
+                          : tr("Private", "Privado")}
+                    </span>
+                    {p.owner && (
+                      <>
+                        <button
+                          onClick={async () =>
+                            show({
+                              pid: p.id,
+                              data: await api("report", { pid: p.id }),
+                            })
+                          }
+                        >
+                          {tr("Dashboard", "Panel")}
+                        </button>
+                        <Sharing project={p} reload={reload} />
+                        <details>
+                          <summary>
+                            {tr("Export annotations", "Exportar anotaciones")}
+                          </summary>
+                          <div className="sensitive">
+                            <b>
+                              {tr(
+                                "Internal use · contains text",
+                                "Uso interno · contiene texto",
+                              )}
+                            </b>
+                            <p>
+                              {tr(
+                                "Freeze your references for all notes to download the final project. Keep these files in the authorized environment.",
+                                "Fije sus referencias en todas las notas para descargar el proyecto final. Conserve estos archivos dentro del entorno autorizado.",
+                              )}
+                            </p>
+                            {["final", "brat"].map((op) => (
+                              <button
+                                key={op}
+                                onClick={async () => {
+                                  if (
+                                    confirm(
+                                      tr(
+                                        "Contains text and annotations. Internal use only. The final reference excludes the review history.",
+                                        "Contiene texto y anotaciones. Solo para uso interno. Se exporta la referencia final sin historial.",
+                                      ) +
+                                        (op === "brat"
+                                          ? " " +
+                                            tr(
+                                              "BRAT omits scores, cues and source data. See schema.json for the original names.",
+                                              "BRAT omite puntuaciones, señales y datos de origen. Consulte schema.json para los nombres originales.",
+                                            )
+                                          : ""),
+                                    )
                                   )
+                                    download(
+                                      await api(op, { pid: p.id }),
+                                      "DT4H-final",
+                                    );
+                                }}
+                              >
+                                {op === "brat"
+                                  ? "BRAT · TXT + ANN"
+                                  : "Parquet · ner_lab"}
+                              </button>
+                            ))}
+                          </div>
+                          <details>
+                            <summary>
+                              {tr(
+                                "Other layers and partial exports",
+                                "Otras capas y exportaciones parciales",
+                              )}
+                            </summary>
+                            <button
+                              onClick={async () =>
+                                download(
+                                  await api("export", { pid: p.id }),
+                                  "anotaciones",
                                 )
-                                  download(
-                                    await api(op, { pid: p.id }),
-                                    "DT4H-final",
-                                  );
-                              }}
+                              }
                             >
-                              {op === "brat"
-                                ? "BRAT · TXT + ANN"
-                                : "Parquet · ner_lab"}
+                              {tr(
+                                "Export text and layers",
+                                "Exportar texto y capas",
+                              )}
                             </button>
-                          ))}
-                        </div>
+                            {["original", "gold"].map((layer) => (
+                              <button
+                                key={layer}
+                                onClick={async () => {
+                                  if (
+                                    confirm(
+                                      tr(
+                                        "This download includes this layer and the text. The reference includes only adjudicated documents. History and other layers are excluded.",
+                                        "Se exporta solo esta capa con el texto. La referencia incluye únicamente documentos adjudicados. El historial y las demás capas quedan fuera.",
+                                      ),
+                                    )
+                                  )
+                                    download(
+                                      await api("corpus", { pid: p.id, layer }),
+                                      layer,
+                                    );
+                                }}
+                              >
+                                Parquet ·{" "}
+                                {layer === "gold"
+                                  ? tr("reference", "referencia")
+                                  : "original"}
+                              </button>
+                            ))}
+                          </details>
+                        </details>
                         <details>
                           <summary>
                             {tr(
-                              "Other layers and partial exports",
-                              "Otras capas y exportaciones parciales",
+                              "My audit history",
+                              "Mi historial de auditoría",
                             )}
                           </summary>
                           <button
                             onClick={async () =>
                               download(
-                                await api("export", { pid: p.id }),
-                                "anotaciones",
+                                await api("audit", { pid: p.id }),
+                                "auditoria-local",
                               )
                             }
                           >
                             {tr(
-                              "Export text and layers",
-                              "Exportar texto y capas",
+                              "Private history with mentions",
+                              "Historial privado con menciones",
                             )}
                           </button>
-                          {["original", "gold"].map((layer) => (
-                            <button
-                              key={layer}
-                              onClick={async () => {
-                                if (
-                                  confirm(
-                                    tr(
-                                      "This download includes this layer and the text. The reference includes only adjudicated documents. History and other layers are excluded.",
-                                      "Se exporta solo esta capa con el texto. La referencia incluye únicamente documentos adjudicados. El historial y las demás capas quedan fuera.",
-                                    ),
-                                  )
-                                )
-                                  download(
-                                    await api("corpus", { pid: p.id, layer }),
-                                    layer,
-                                  );
-                              }}
-                            >
-                              Parquet ·{" "}
-                              {layer === "gold"
-                                ? tr("reference", "referencia")
-                                : "original"}
-                            </button>
-                          ))}
                         </details>
-                      </details>
-                      <details>
-                        <summary>
-                          {tr(
-                            "Assignments and audit",
-                            "Asignaciones y auditoría",
-                          )}
-                        </summary>
-                        {!me.users.some((a) => a.status === "active") && (
-                          <p>
-                            {tr(
-                              "Approve an account before assigning it.",
-                              "Apruebe una cuenta antes de asignarla.",
-                            )}
-                          </p>
-                        )}
-                        {me.users
-                          .filter((a) => a.status === "active")
-                          .map((a) => (
-                            <label key={a.id}>
-                              <input
-                                type="checkbox"
-                                checked={p.users.includes(a.id)}
-                                onChange={async (e) => {
-                                  await api("assign", {
-                                    pid: p.id,
-                                    user: a.id,
-                                    allow: e.target.checked,
-                                  });
-                                  reload();
-                                }}
-                              />
-                              {a.name}
-                            </label>
-                          ))}
-                        <button
-                          onClick={async () =>
-                            download(
-                              await api("audit", { pid: p.id }),
-                              "auditoria-local",
-                            )
-                          }
-                        >
-                          {tr(
-                            "Private history with mentions",
-                            "Historial privado con menciones",
-                          )}
-                        </button>
-                      </details>
-                    </>
-                  )}
-                </article>
-              ))}
-            </section>
-            {me.admin && (
-              <section className="card">
-                <h2>{tr("Accounts", "Cuentas")}</h2>
-                {!me.users.length && (
-                  <p>
-                    {tr(
-                      "Registration requests will appear here.",
-                      "Las solicitudes de registro aparecerán aquí.",
+                      </>
                     )}
-                  </p>
-                )}
-                {me.users.map((a) => (
-                  <p key={a.id}>
-                    <b>{a.name}</b>{" "}
-                    <span className="badge">
-                      {
-                        {
-                          active: tr("Active", "Activa"),
-                          pending: tr("Pending", "Pendiente"),
-                          denied: tr("Denied", "Denegada"),
-                          inactive: tr("Inactive", "Inactiva"),
-                        }[a.status]
-                      }
-                    </span>{" "}
-                    {Object.entries({
-                      active: tr("Approve", "Aprobar"),
-                      denied: tr("Deny", "Denegar"),
-                      inactive: tr("Deactivate", "Desactivar"),
-                    }).map(([status, t]) => (
-                      <button
-                        key={status}
-                        onClick={async () => {
-                          await api("account", { user: a.id, status });
-                          reload();
-                        }}
-                      >
-                        {t}
-                      </button>
-                    ))}
-                  </p>
+                  </article>
                 ))}
               </section>
-            )}
+            </div>
+          )}
+          {account && (
+            <div>
+              <div className="card identity">
+                <div className="eyebrow">{tr("My account", "Mi cuenta")}</div>
+                <h2>{me.name}</h2>
+                <span className="badge">
+                  {me.admin
+                    ? tr("Administrator", "Administrador")
+                    : tr("Reviewer", "Anotador")}
+                </span>
+              </div>
+              {me.admin && (
+                <section className="card">
+                  <h2>{tr("Accounts", "Cuentas")}</h2>
+                  {!me.users.length && (
+                    <p>
+                      {tr(
+                        "Registration requests will appear here.",
+                        "Las solicitudes de registro aparecerán aquí.",
+                      )}
+                    </p>
+                  )}
+                  {me.users.map((a) => (
+                    <p key={a.id}>
+                      <b>{a.name}</b>{" "}
+                      <span className="badge">
+                        {
+                          {
+                            active: tr("Active", "Activa"),
+                            pending: tr("Pending", "Pendiente"),
+                            denied: tr("Denied", "Denegada"),
+                            inactive: tr("Inactive", "Inactiva"),
+                          }[a.status]
+                        }
+                      </span>{" "}
+                      {Object.entries({
+                        active: tr("Approve", "Aprobar"),
+                        denied: tr("Deny", "Denegar"),
+                        inactive: tr("Deactivate", "Desactivar"),
+                      }).map(([status, t]) => (
+                        <button
+                          key={status}
+                          onClick={async () => {
+                            await api("account", { user: a.id, status });
+                            reload();
+                          }}
+                        >
+                          {t}
+                        </button>
+                      ))}
+                    </p>
+                  ))}
+                </section>
+              )}
+            </div>
+          )}
+          {account && (
             <form
               className="card"
               onSubmit={async (e) => {
@@ -1264,8 +1267,8 @@ function App() {
               />
               <button>{tr("Update", "Actualizar")}</button>
             </form>
-          </div>
-          {me.admin && <Wizard reload={reload} />}
+          )}
+          {!account && me.admin && <Wizard reload={reload} />}
         </main>
       )}
     </>
@@ -1369,6 +1372,48 @@ function FieldComment({ field, value, locked, save }) {
     </details>
   );
 }
+function Relabel({ value, labels, apply }) {
+  const [other, show] = state(false),
+    [name, write] = state("");
+  return (
+    <>
+      <select
+        aria-label={tr("Label", "Etiqueta")}
+        value={other ? "" : value}
+        onChange={(e) => {
+          const v = e.target.value;
+          show(!v);
+          if (v && v !== value) apply(v);
+        }}
+      >
+        {labels.map((l) => (
+          <option key={l}>{l}</option>
+        ))}
+        <option value="">{tr("+ Other…", "+ Otra…")}</option>
+      </select>
+      {other && (
+        <div>
+          <input
+            maxLength={96}
+            aria-label={tr("Replacement label", "Etiqueta de sustitución")}
+            placeholder={tr("New label", "Nueva etiqueta")}
+            value={name}
+            onChange={(e) => write(e.target.value)}
+          />
+          <button
+            disabled={!name.trim()}
+            onClick={() => {
+              if (name.trim() !== value) apply(name.trim());
+              show(false);
+            }}
+          >
+            {tr("Apply", "Aplicar")}
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
 function Workspace({ pid, me }) {
   const [q, queue] = state<any>(),
     [w, set] = state<any>(),
@@ -1381,7 +1426,8 @@ function Workspace({ pid, me }) {
     [seconds, elapsed] = state(0),
     [reason, note] = state(""),
     [keys, bind] = state("vx"),
-    [type, choose] = state(""),
+    [type, choose] = state<string | null>(null),
+    [custom, writeLabel] = state(""),
     [width, size] = state(355),
     [inspector, expand] = state(true);
   const text = useRef<HTMLDivElement>(),
@@ -1392,8 +1438,17 @@ function Workspace({ pid, me }) {
     queue(await api("queue", { pid }));
   }
   useEffect(() => {
-    refresh();
+    let mounted = true;
+    api("queue", { pid }).then((data) => {
+      if (!mounted) return;
+      queue(data);
+      const next =
+        data.docs.find((d) => d.status === "Borrador") ??
+        data.docs.find((d) => d.status === "Sin revisar");
+      if (next) load(next.id);
+    });
     return () => {
+      mounted = false;
       if (current.current) api("close", current.current).catch(() => {});
     };
   }, []);
@@ -1468,6 +1523,7 @@ function Workspace({ pid, me }) {
     fields = ["mention", ...Object.keys(c.attrs)].filter((k) =>
       applicable(m, k),
     );
+  const selectedType = type ?? c.labels[0] ?? "";
   const pending = items.reduce(
     (s, a) =>
       s +
@@ -1511,7 +1567,16 @@ function Workspace({ pid, me }) {
         reason,
         ...params,
       });
+      if (r.labels)
+        queue((prev) => ({
+          ...prev,
+          config: { ...prev.config, labels: r.labels },
+        }));
       set({ ...w, ...r });
+      if (action === "add") {
+        choose(r.items.at(-1).label);
+        writeLabel("");
+      }
       if (!applicable(r.items[index], field) || action === "add")
         focus("mention");
       pick(null);
@@ -1630,7 +1695,7 @@ function Workspace({ pid, me }) {
             )}
             <span>
               {w.judge
-                ? tr("Adjudication", "Adjudicación")
+                ? tr("Final check", "Revisión final")
                 : tr("Review", "Revisión")}{" "}
               · {pending} {tr("pending", "pendientes")}
             </span>
@@ -1666,7 +1731,7 @@ function Workspace({ pid, me }) {
                   <button onClick={() => load(d.id, true)}>
                     {d.frozen
                       ? tr("View reference", "Ver referencia")
-                      : tr("Adjudicate", "Adjudicar")}
+                      : tr("Review my submission", "Revisar mi envío")}
                   </button>
                 )}
               </div>
@@ -1817,19 +1882,29 @@ function Workspace({ pid, me }) {
                 </small>
                 <select
                   aria-label={tr("New label", "Etiqueta nueva")}
-                  value={type || c.labels[0]}
+                  value={selectedType}
                   onChange={(e) => choose(e.target.value)}
                 >
                   {c.labels.map((l) => (
                     <option key={l}>{l}</option>
                   ))}
+                  <option value="">{tr("+ Other…", "+ Otra…")}</option>
                 </select>
+                {!selectedType && (
+                  <input
+                    aria-label={tr("Label name", "Nombre de etiqueta")}
+                    maxLength={96}
+                    placeholder={tr("New label", "Nueva etiqueta")}
+                    value={custom}
+                    onChange={(e) => writeLabel(e.target.value)}
+                  />
+                )}
                 <button
-                  disabled={!sel || !live}
+                  disabled={!sel || !live || !(selectedType || custom.trim())}
                   onClick={() =>
                     edit("add", "mention", {
                       ...sel,
-                      label: type || c.labels[0],
+                      label: selectedType || custom.trim(),
                     })
                   }
                 >
@@ -1928,22 +2003,19 @@ function Workspace({ pid, me }) {
                       </button>{" "}
                       <small>{label(m.state[k] || "pending")}</small>
                       {k === "mention" ? (
-                        <select
-                          aria-label={tr("Label", "Etiqueta")}
+                        <Relabel
+                          key={m.id + m.label}
                           value={m.label}
-                          onChange={(e) =>
+                          labels={c.labels}
+                          apply={(value) =>
                             edit("change", k, {
-                              label: e.target.value,
+                              label: value,
                               text: m.text,
                               start: m.start,
                               end: m.end,
                             })
                           }
-                        >
-                          {c.labels.map((l) => (
-                            <option key={l}>{l}</option>
-                          ))}
-                        </select>
+                        />
                       ) : (
                         <>
                           <select
@@ -1979,7 +2051,7 @@ function Workspace({ pid, me }) {
                         </button>
                         {!w.judge && (
                           <button onClick={() => edit("doubt", k)}>
-                            {tr("Flag for adjudication", "¿Adjudicar?")}
+                            {tr("Flag for review", "Marcar duda")}
                           </button>
                         )}
                       </div>

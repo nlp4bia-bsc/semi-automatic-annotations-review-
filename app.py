@@ -15,7 +15,7 @@ from contextlib import closing
 from flask import current_app, Flask, abort, jsonify, request
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from imports import corpus, check, parse, uid, validate
+from imports import add_label, corpus, check, parse, uid, validate
 from metrics import VERSION, band, changes, percentiles, score
 
 
@@ -202,6 +202,7 @@ def edit(d, w, c, x, user, judge):
         field=key,
         mid=m["id"] if m else None,
         judge=judge,
+        personal=True,
         source="keyboard" if x.get("source") == "keyboard" else "button",
     )
     d["audit"].append(
@@ -573,21 +574,30 @@ def dispatch(db, op, x):
     if op == "home":
         projects = []
         assignments = defaultdict(list)
-        for link in q("SELECT pid,user FROM access WHERE ?=1 OR user=?", (admin, u)):
-            assignments[link[0]].append(link[1])
-        for r in q(
-            "SELECT id,body FROM projects WHERE ?=1 OR id IN (SELECT pid FROM access WHERE user=?)",
+        for link in q(
+            "SELECT a.pid,u.name FROM access a JOIN users u ON a.user=u.id WHERE ?=1 OR a.user=? ORDER BY u.name",
             (admin, u),
         ):
-            users = assignments[r["id"]]
-            if admin or u in users:
-                c = json.loads(r["body"])["config"]
+            assignments[link["pid"]].append(link["name"])
+        for r in q(
+            """SELECT projects.id,body,count(n.id) total,coalesce(sum(pr.done),0) submitted
+            FROM projects LEFT JOIN notes n ON n.pid=projects.id
+            LEFT JOIN progress pr ON pr.doc=n.id AND pr.reviewer=?
+            WHERE ?=1 OR projects.id IN (SELECT pid FROM access WHERE user=?)
+            GROUP BY projects.id ORDER BY projects.rowid DESC""",
+            (u, admin, u),
+        ):
+            data = json.loads(r["body"])
+            owner = bool(admin and data.get("owner", u) == u)
+            if owner or row["name"] in assignments[r["id"]]:
                 projects.append(
                     dict(
                         id=r["id"],
-                        name=c["name"],
-                        mode=c["mode"],
-                        users=users if admin else [],
+                        name=data["config"]["name"],
+                        owner=owner,
+                        total=r["total"],
+                        submitted=r["submitted"],
+                        users=assignments[r["id"]] if owner else [],
                     )
                 )
         return dict(
@@ -611,6 +621,18 @@ def dispatch(db, op, x):
             ),
             "Esquema no válido",
         )
+        if set(c) == {"name"}:
+            c.update(
+                attrs=dict(negation=["yes", "no"], uncertainty=["yes", "no"]),
+                role="prediction",
+                idle=60,
+                cuts=[0.5, 0.75, 0.9],
+                map={},
+                model="unknown",
+                schema="v1",
+            )
+        check(c.get("mode", "assisted") == "assisted", "Flujo inválido")
+        c["mode"] = "assisted"
         c.setdefault("applies", {})
         for k, ls in c["applies"].items():
             check(
@@ -623,6 +645,7 @@ def dispatch(db, op, x):
         files = request.files.getlist("files")
         if op == "preview":
             db.commit()
+            original = c.copy()
             docs, preview = parse(files, c)
             if not preview["errors"]:
                 ticket = secrets.token_urlsafe(32)
@@ -635,7 +658,14 @@ def dispatch(db, op, x):
                     "Lote demasiado grande",
                 )
                 cache.clear()
-                cache[ticket] = (token, time.monotonic(), c, packed, preview["digest"])
+                cache[ticket] = (
+                    token,
+                    time.monotonic(),
+                    original,
+                    packed,
+                    preview["digest"],
+                    c,
+                )
                 preview["digest"] = ticket
             return preview
         entry = cache.pop(request.form["confirm"], None)
@@ -650,11 +680,12 @@ def dispatch(db, op, x):
         if files:
             check(parse(files, c)[1]["digest"] == entry[4], "Lote distinto")
 
+        c = entry[5]
         c.pop("links", None)
         pid = uid()
         q(
             "insert into projects values(?,?)",
-            (pid, json.dumps(dict(config=c, evaluator=VERSION))),
+            (pid, json.dumps(dict(config=c, evaluator=VERSION, owner=u))),
         )
         db.executemany(
             "INSERT INTO notes(id,pid,ord,source) VALUES(?,?,?,?)",
@@ -669,24 +700,37 @@ def dispatch(db, op, x):
     permit(r)
     p = json.loads(r[0])
     c = p["config"]
-    blind = c["mode"] == "blind"
+    # Before ownership was recorded the single administrator created every project.
+    owner = bool(admin and p.get("owner", u) == u)
+    if not owner:
+        permit(q("SELECT 1 FROM access WHERE pid=? AND user=?", (pid, u)).fetchone())
     if op == "assign":
-        permit(admin)
+        permit(owner)
+        username = x.get("username")
         check(
-            type(x["allow"]) is bool
-            and q(
-                "SELECT 1 FROM users WHERE id=? AND admin=0", (x["user"],)
-            ).fetchone(),
+            isinstance(username, str) and type(x.get("allow")) is bool,
             "Asignación inválida",
         )
+        invited = q(
+            "SELECT id,status FROM users WHERE name=? AND admin=0", (username.strip(),)
+        ).fetchone()
+        check(
+            invited
+            and invited["id"] != u
+            and (not x["allow"] or invited["status"] == "active"),
+            "Usuario no disponible",
+        )
         if x["allow"]:
-            q("insert or ignore into access values(?,?)", (pid, x["user"]))
+            q(
+                "INSERT OR IGNORE INTO access(pid,user) VALUES(?,?)",
+                (pid, invited["id"]),
+            )
         else:
-            q("delete from access where pid=? and user=?", (pid, x["user"]))
-            store.stop(db, x["user"], now)
+            q("DELETE FROM access WHERE pid=? AND user=?", (pid, invited["id"]))
+            store.stop(db, invited["id"], now, only=pid)
         return {}
     if op in ("brat", "final"):
-        permit(admin)
+        permit(owner)
         total = q("SELECT count(*) FROM notes WHERE pid=?", (pid,)).fetchone()[0]
         ready = q(
             "SELECT count(*) FROM notes n JOIN progress p ON n.id=p.doc WHERE n.pid=? AND p.reviewer='gold' AND p.done=1",
@@ -696,26 +740,32 @@ def dispatch(db, op, x):
             total and total == ready,
             f"Adjudique todas las notas antes de exportar. Hay {ready} de {total} cerradas.",
         )
-        p["docs"] = store.project_docs(db, pid, False)
+
+        def final_documents():
+            for doc in store.personal_docs(db, pid, u, False):
+                check(doc.get("gold", {}).get("done"), "Falta adjudicar alguna nota")
+                yield doc
+
+        p["docs"] = final_documents()
         if op == "brat":
             return exports.brat(p), 200, {"Content-Type": "application/zip"}
         return corpus(p, "gold"), 200, {"Content-Type": "application/octet-stream"}
     if op in ("corpus", "export", "report", "audit", "publication"):
-        permit(admin)
+        permit(owner)
         if op in ("report", "audit", "publication"):
             for clock in q(
                 "SELECT c.* FROM clocks c JOIN notes n ON n.id=c.doc WHERE n.pid=? AND live=1 AND last<?",
                 (pid, now - 10),
             ).fetchall():
                 store.tick(db, clock, now, c["idle"])
-        p["docs"] = store.project_docs(
-            db, pid, op in ("report", "audit", "publication")
+        p["docs"] = store.personal_docs(
+            db, pid, u, op in ("report", "audit", "publication")
         )
     if op == "corpus":
-        permit(admin)
+        permit(owner)
         return corpus(p, x["layer"]), 200, {"Content-Type": "application/octet-stream"}
     if op in ("export", "report", "audit", "publication"):
-        permit(admin)
+        permit(owner)
         if op in ("report", "publication"):
             # Release the snapshot before scoring, then recheck the session.
             snapshot = p["docs"]
@@ -743,6 +793,7 @@ def dispatch(db, op, x):
                 dict(
                     at=now,
                     actor=u,
+                    scope="personal",
                     evaluator=VERSION,
                     model=c["model"],
                     schema=c["schema"],
@@ -753,11 +804,13 @@ def dispatch(db, op, x):
         if op == "audit":
             return dict(
                 runs=[
-                    store.decode(a[0])
+                    run
                     for a in q(
                         "SELECT data FROM evaluations WHERE pid=? ORDER BY rowid",
                         (pid,),
                     )
+                    if (run := store.decode(a[0])).get("scope") == "personal"
+                    and run["actor"] == u
                 ],
                 history=[
                     dict(
@@ -783,23 +836,20 @@ def dispatch(db, op, x):
             ],
         )
 
-    def completed(d):
-        return [w["items"] for w in d["reviews"].values() if w["done"]]
-
     if op == "queue":
         return dict(
             config={
                 k: c[k]
                 for k in ["name", "labels", "attrs", "mode", "cuts", "idle", "applies"]
             },
-            docs=store.queue(db, pid, u, admin, blind),
+            docs=store.queue(db, pid, u, owner),
         )
     check(type(x.get("judge", False)) is bool, "Rol inválido")
     judge = x.get("judge", False)
     tab = x["tab"]
     check(isinstance(tab, str) and 0 < len(tab) <= 64, "Pestaña inválida")
     if judge:
-        permit(admin)
+        permit(owner)
     if op in ("beat", "pause", "close", "edit"):
         clock = q(
             """SELECT c.* FROM clocks c JOIN notes n ON n.id=c.doc
@@ -834,18 +884,18 @@ def dispatch(db, op, x):
     permit(r)
     d = store.unpack(r)
     if judge:
-        permit(len(completed(d)) >= (2 if blind else 1))
+        permit(d["reviews"].get(u, {}).get("done"))
+        store.isolate_reference(d, u)
     if op == "open":
-        if blind and not judge and "gold" in d:
-            permit(u in d["reviews"] and d["reviews"][u]["done"])
         store.stop(db, u, now)
         if judge:
             if "gold" not in d:
-                seed = copy.deepcopy(completed(d)[0])
+                seed = copy.deepcopy(d["reviews"][u]["items"])
                 for mention in seed:
                     mention.pop("comments", None)
                 d["gold"] = blank(seed)
-                d["gold"]["baseline"] = completed(d)[0]
+                d["gold"]["baseline"] = d["reviews"][u]["items"]
+                d["gold"]["owner"] = u
                 store.save(db, d)
             w = d["gold"]
         else:
@@ -873,15 +923,31 @@ def dispatch(db, op, x):
         if not w["done"]:
             store.log(db, d["id"], u, "start", now, sid)
         return dict(
-            **public(w), sid=sid, text=d["text"], others=completed(d) if judge else []
+            **public(w),
+            sid=sid,
+            text=d["text"],
+            others=[d["reviews"][u]["items"]] if judge else [],
         )
+    if judge:
+        permit("gold" in d)
     w = d["gold"] if judge else d["reviews"][u]
+    previous = len(c["labels"])
+    if x["action"] == "add" or (
+        x["action"] == "change" and x.get("field", "mention") == "mention"
+    ):
+        if x["label"] not in c["labels"]:
+            add_label(c["labels"], x["label"])
     edit(d, w, c, x, u, judge)
+    if len(c["labels"]) != previous:
+        p["label_revision"] = p.get("label_revision", 0) + 1
+        base = p.setdefault("base_schema", c["schema"])
+        c["schema"] = f"{base}.{p['label_revision']}"
+        q("UPDATE projects SET body=? WHERE id=?", (json.dumps(p), pid))
     if w["done"]:
         q("UPDATE clocks SET live=0 WHERE id=?", (x["sid"],))
         store.log(db, d["id"], u, "end", now, x["sid"])
     store.save(db, d)
-    return public(w)
+    return dict(**public(w), labels=c["labels"])
 
 
 if __name__ == "__main__":

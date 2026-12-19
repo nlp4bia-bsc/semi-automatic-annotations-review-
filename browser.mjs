@@ -55,16 +55,20 @@ try {
       "fixtures/vacia.txt",
       "fixtures/modelo.tsv",
     ]);
-  await p.locator("form summary").click();
-  await p.getByLabel("Pausa tras segundos").fill("5");
+  assert.equal(
+    await p.locator(".wizard select, .wizard details, .projects").count(),
+    0,
+  );
+  await p.getByLabel("Nombre del proyecto").fill("Proyecto sintético");
   await click("Vista previa");
   await click("Confirmar importación");
   const project = () =>
     p.getByRole("button", { name: /Proyecto sintético/ }).click();
-  const open = () =>
-    wait(() => p.getByRole("button", { name: /Nota 1/ }).click(), "open");
-  await project();
-  await open();
+  await wait(project, "open");
+  assert.deepEqual(
+    await p.getByLabel("Etiqueta nueva").locator("option").allTextContents(),
+    ["Síntoma", "+ Otra…"],
+  );
   await wait(
     () =>
       p.evaluate(() => {
@@ -78,7 +82,7 @@ try {
     "pause",
   );
   await wait(() => click("Reanudar"), "open");
-  await button("Reanudar").waitFor({ timeout: 8000 });
+  await button("Reanudar").waitFor({ timeout: 68000 });
   await wait(() => click("Reanudar"), "open");
   const note = p.locator(".note");
   const key = (k) => wait(() => note.press(k));
@@ -116,8 +120,19 @@ try {
     }, s);
     await p.waitForTimeout(100);
   };
+  await p.getByLabel("Etiqueta", { exact: true }).selectOption("");
+  await p.getByLabel("Etiqueta de sustitución").fill("Hallazgo");
+  await wait(() => click("Aplicar"));
+  assert.equal(
+    await p.getByLabel("Etiqueta", { exact: true }).inputValue(),
+    "Hallazgo",
+  );
+  await wait(() => click("Deshacer"));
   await select("Evolución:\n🙂");
+  await p.getByLabel("Etiqueta nueva").selectOption("");
+  await p.getByLabel("Nombre de etiqueta").fill("Sección");
   await wait(() => click("Añadir"));
+  await p.getByLabel("Etiqueta nueva").selectOption("Síntoma");
   assert((await p.locator(".inspect h3").innerText()).includes("[0, 12)"));
   await wait(() => click("Deshacer"));
   await p.getByRole("button", { name: /2 · Síntoma/ }).click();
@@ -142,8 +157,7 @@ try {
     6,
   );
   await p.reload();
-  await project();
-  await open();
+  await wait(project, "open");
   assert.equal(await p.locator(".reader button.on").count(), 1);
   for (let i = 0; i < 10; i++) await click("+");
   for (const width of [1440, 1920, 768, 375]) {
@@ -163,7 +177,7 @@ try {
   }
   await p.setViewportSize({ width: 1440, height: 960 });
   await wait(() => click("Enviar revisión"));
-  await wait(() => click("Adjudicar"), "open");
+  await wait(() => click("Revisar mi envío"), "open");
   await wait(() => click("Fijar referencia"));
   await click("Proyectos");
   await click("Panel");

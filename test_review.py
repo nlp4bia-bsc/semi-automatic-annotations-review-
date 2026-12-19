@@ -209,8 +209,8 @@ def test_accounts(tmp_path):
     a("account", user=user, status="active")
     b("login", **login)
 
-    def project(mode):
-        data = {"config": json.dumps(dict(C, mode=mode))}
+    def project():
+        data = {"config": json.dumps({k: v for k, v in C.items() if k != "mode"})}
 
         def send(op):
             r = cl.post(
@@ -224,28 +224,65 @@ def test_accounts(tmp_path):
         data["confirm"] = send("preview")["digest"]
         return send("create")
 
-    p = project("blind")
-    other = project("assisted")
-    a("assign", **p, user=user, allow=True)
+    assert (
+        cl.post(
+            "/api/preview",
+            headers={"X-Review": "local"},
+            data={"config": json.dumps(dict(C, mode="blind"))},
+        ).status_code
+        == 400
+    )
+    p, other = project(), project()
+    assert b("home")["projects"] == []
+    b("queue", 403, **p)
+    a("assign", 400, **p, username="missing", allow=True)
+    a("assign", **p, username="other", allow=True)
+    assert b("home")["projects"] == [
+        dict(id=p["pid"], name="Demo", owner=False, users=[], total=1, submitted=0)
+    ]
     b("queue", 403, **other)
-    b("report", 403, **p)
-    b("export", 403, **p)
-    for op in ("brat", "final", "publication"):
+    b("assign", 403, **p, username="other", allow=True)
+    for op in ("export", "report", "audit", "publication", "brat", "corpus", "final"):
         b(op, 403, **p)
     doc = dict(**p, tab="a", doc=b("queue", **p)["docs"][0]["id"])
-    for send in [a, b]:
-        w = send("open", **doc)
-        assert w["items"] == w["others"] == [] and "scores" not in str(w)
-        send("edit", **doc, sid=w["sid"], v=0, action="submit")
-        if send == a:
-            a("open", 403, **doc, judge=True)
-    j = a("open", **doc, judge=True)
-    assert len(j["others"]) == 2
-    a("edit", **doc, judge=True, sid=j["sid"], v=0, action="submit")
-    assert (
-        a("report", **p) == a("report", **p)
-        and a("report", **p)["evaluation"]["strict"]["fp"] == 1
+    ow = a("open", **doc)
+    oid = ow["items"][0]["id"]
+    a(
+        "edit",
+        **doc,
+        sid=ow["sid"],
+        v=0,
+        id=oid,
+        action="comment",
+        field="mention",
+        comment="private-owner",
     )
+    guest = b("open", **doc)
+    assert "private-owner" not in json.dumps(guest)
+    args = dict(doc, sid=guest["sid"], id=guest["items"][0]["id"])
+    b("edit", **args, v=0, action="comment", field="negation", comment="guest-secret")
+    b("edit", **args, v=1, action="change", start=4, end=7, text="tos", label="Y")
+    for v, field in enumerate(C["attrs"], 2):
+        b("edit", **args, v=v, action="change", field=field, value="yes")
+    b("edit", **args, v=4, action="submit")
+    for send in (a, b):
+        send("open", 403, **doc, judge=True)
+    assert not a("queue", **p)["docs"][0]["ready"]
+    a("edit", **doc, sid=ow["sid"], v=1, id=oid, action="reject")
+    a("edit", **doc, sid=ow["sid"], v=2, action="submit")
+    j = a("open", **doc, judge=True)
+    assert j["others"] == [[]] and j["items"] == []
+    a("edit", **doc, judge=True, sid=j["sid"], v=0, action="submit")
+    assert a("report", **p)["evaluation"]["strict"]["fp"] == 1
+    for op in ("audit", "export", "report", "publication"):
+        payload = json.dumps(a(op, **p))
+        assert user not in payload and "guest-secret" not in payload
+    assert not b("queue", **p)["docs"][0]["frozen"]
+    a("assign", **p, username="other", allow=False)
+    b("queue", 403, **p)
+    b("open", 403, **doc)
+    a("assign", **p, username="other", allow=True)
+    assert b("open", **doc)["items"][0]["comments"]["negation"] == "guest-secret"
     doc = dict(**other, tab="1", doc=a("queue", **other)["docs"][0]["id"])
     first = a("open", **doc)
     second = a("open", **dict(doc, tab="2"))

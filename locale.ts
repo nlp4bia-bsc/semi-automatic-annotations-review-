@@ -43,6 +43,10 @@ export function displayGroup(group: string) {
 // API status, validation and import messages. Preserve input filenames,
 // document content and the free-text suffix of validation errors.
 const english: Record<string, string> = {
+  "Etiqueta inválida": "Enter a label of up to 96 printable characters.",
+  "Máximo de 128 etiquetas": "A project can have up to 128 labels.",
+  "Usuario no disponible":
+    "Enter the exact username of another approved account.",
   "Sin revisar": "Not reviewed",
   Enviado: "Submitted",
   Borrador: "Draft",

@@ -894,3 +894,85 @@ progress::-webkit-progress-value {
   margin: 6px;
   background: #edf8f7;
 }
+.sharing form,
+.sharing > div {
+  display: flex;
+  align-items: end;
+  gap: 0.7rem;
+  flex-wrap: wrap;
+  margin: 0.6rem 0;
+}
+.sharing label {
+  flex: 1;
+  min-width: 0;
+}
+.sharing input {
+  width: 100%;
+}
+.sharing > div {
+  justify-content: space-between;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+.privacy,
+.sharing p {
+  background: #e8f7f5;
+  color: #165750;
+  padding: 0.8rem;
+  border-radius: 0.6rem;
+  line-height: 1.5;
+}
+.home.solo {
+  grid-template-columns: minmax(0, 1fr);
+}
+.home.solo .wizard {
+  width: min(100%, 620px);
+  margin: clamp(12px, 6vh, 80px) auto;
+}
+.home .wizard,
+.home .identity {
+  border-top: 4px solid #14877f;
+}
+.home .wizard > label {
+  display: grid;
+  font-weight: 600;
+  gap: 0.3rem;
+}
+.progressRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.progressRow strong {
+  font-size: 1.15rem;
+}
+.progressRow span {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+.projects progress {
+  display: block;
+  width: 100%;
+  height: 0.55rem;
+  margin: 10px 0 16px;
+  accent-color: var(--sea);
+}
+header button[aria-pressed="true"] {
+  background: #ddfbf6;
+  color: #124c50;
+}
+.reader .bar input,
+.reader .bar select,
+.inspect input {
+  max-width: 100%;
+  min-width: 0;
+}
+@media (max-width: 900px) {
+  .home.combined,
+  .home.account {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

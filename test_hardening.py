@@ -201,7 +201,7 @@ def test_migration(tmp_path):
             and docs[0]["text"] == T
             and docs[0]["sessions"][0]["active"] == 3
         )
-        assert storage.queue(db, "p", "r", True, False)[0]["status"] == "Enviado"
+        assert storage.queue(db, "p", "r", True)[0]["status"] == "Enviado"
         assert db.execute("select count(*) from evaluations").fetchone()[0] == 1
         assert not db.execute("pragma foreign_key_check").fetchall()
 
@@ -243,3 +243,44 @@ def test_comment_fields_and_undo(local):
     doc = post("export", **p)["documents"][0]
     assert doc["original"] == original
     assert post("report", **p)["net"]["modified"] == 0
+
+
+def test_simple_import_and_project_labels(local):
+    client, post, _ = local
+    config = dict(name="Synthetic")
+    files = [
+        (io.BytesIO(T.encode()), "abc.txt"),
+        (io.BytesIO(T.encode()), "second.txt"),
+    ]
+    data = {"config": json.dumps(config)}
+    result = client.post("/api/preview", headers=H, data=dict(data, files=files)).json
+    assert result["empty"] == 2 and not post("home")["projects"]
+    p = client.post(
+        "/api/create", headers=H, data=dict(data, confirm=result["digest"])
+    ).json
+    queue = post("queue", **p)
+    assert queue["config"]["labels"] == []
+    assert post("export", **p)["config"]["role"] == "scratch"
+    doc = dict(p, doc=queue["docs"][0]["id"], tab="test")
+    w = post("open", **doc)
+    x = dict(doc, sid=w["sid"], action="add", start=4, end=7, v=0)
+    for invalid in ("", " ", "a\tb", "b" * 97):
+        post("edit", 400, **x, label=invalid, text="tos")
+    post("edit", 400, **x, label="Bad", text="xxx")
+    assert post("queue", **p)["config"]["labels"] == []
+    edited = post("edit", **x, label="Hallazgo", text="tos")
+    assert edited["labels"] == ["Hallazgo"]
+    post("edit", 400, **x, label="Stale", text="tos")
+    again = post("open", **doc)
+    assert again["items"][0]["label"] == "Hallazgo"
+    post(
+        "edit",
+        **dict(x, sid=again["sid"], action="change", v=1),
+        id=again["items"][0]["id"],
+        label="Síntoma",
+        text="tos",
+    )
+    assert post("queue", **p)["config"]["labels"] == ["Hallazgo", "Síntoma"]
+    assert post("export", **p)["documents"][0]["original"] == []
+    second = client.post("/api/create", headers=H, data=preview(client, config)).json
+    assert post("queue", **second)["config"]["labels"] == ["X"]

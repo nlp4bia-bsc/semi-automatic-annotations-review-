@@ -1,0 +1,4 @@
+filename	label	start_span	end_span	text	negation	uncertainty
+nota	Síntoma	17	23	fiebre	yes	no
+nota	Síntoma	27	30	tos	yes	no
+nota	Síntoma	32	37	Dolor	no	no

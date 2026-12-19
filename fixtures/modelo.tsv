@@ -1,0 +1,4 @@
+filename	label	start	end	span	ner_score	negation	negation_score	negation_cue	uncertainty	uncertainty_score	uncertainty_cue
+nota	Síntoma	17	23	fiebre	0.92	yes	0.89	Sin	no	0.39	
+nota	Síntoma	27	30	tos	0.92	no	0.89	Sin	no	0.39	
+nota	Síntoma	44	51	Control	0.92	no	0.89	Sin	no	0.39	
